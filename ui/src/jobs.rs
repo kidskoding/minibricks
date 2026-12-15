@@ -13,6 +13,9 @@ use crate::icon::{Glyph, Icon};
 
 /// How often the page checks back while a run is going.
 const POLL: Duration = Duration::from_secs(2);
+/// The longest the page waits before checking again, in case the clock or the
+/// schedule changed.
+const MAX_WAIT: Duration = Duration::from_secs(600);
 
 enum Listing {
     Loading,
@@ -41,7 +44,7 @@ pub struct Jobs {
     problem: RwSignal<Option<String>>,
     /// The time relative times are measured from, moved on every load.
     now: RwSignal<f64>,
-    polling: StoredValue<bool>,
+    reload: StoredValue<Option<TimeoutHandle>>,
 }
 
 impl Jobs {
@@ -55,7 +58,7 @@ impl Jobs {
             busy: RwSignal::new(false),
             problem: RwSignal::new(None),
             now: RwSignal::new(js_sys::Date::now()),
-            polling: StoredValue::new(false),
+            reload: StoredValue::new(None),
         }
     }
 
@@ -86,7 +89,7 @@ impl Jobs {
                     }
                 }
             }
-            self.poll_while_running();
+            self.schedule_reload();
         });
     }
 
@@ -105,9 +108,13 @@ impl Jobs {
         }
     }
 
-    /// Loads again shortly if a run is still going, so it finishes on screen
-    /// without a reload. An idle page makes no requests.
-    fn poll_while_running(self) {
+    /// Loads again while a run is going, so it finishes on screen, and when the
+    /// next scheduled run is due, so the list never goes stale.
+    fn schedule_reload(self) {
+        if let Some(pending) = self.reload.get_value() {
+            pending.clear();
+        }
+        self.reload.set_value(None);
         let running = self.listing.with_untracked(|listing| match listing {
             Listing::Loaded(jobs) => jobs
                 .iter()
@@ -117,24 +124,38 @@ impl Jobs {
             History::Loaded(runs) => runs.iter().any(Run::is_running),
             _ => false,
         });
-        if !running || self.polling.get_value() {
-            return;
-        }
-        self.polling.set_value(true);
-        set_timeout(
+        let delay = if running {
+            POLL
+        } else {
+            let due = self.listing.with_untracked(|listing| match listing {
+                Listing::Loaded(jobs) => jobs
+                    .iter()
+                    .filter(|job| !job.paused)
+                    .filter_map(|job| job.next_run_at.as_deref())
+                    .map(time_of)
+                    .reduce(f64::min),
+                _ => None,
+            });
+            let Some(due) = due else { return };
+            // A second past the due time, so the run has started when we look.
+            let wait = (due - js_sys::Date::now()).max(0.0) as u64 + 1000;
+            Duration::from_millis(wait).clamp(POLL, MAX_WAIT)
+        };
+        let handle = set_timeout_with_handle(
             move || {
                 if self.listing.is_disposed() {
                     return;
                 }
-                self.polling.set_value(false);
+                self.reload.set_value(None);
                 if self.state.view.get_untracked() == View::Jobs
                     && self.state.session.get_untracked() == Session::SignedIn
                 {
                     self.load();
                 }
             },
-            POLL,
+            delay,
         );
+        self.reload.set_value(handle.ok());
     }
 
     fn select(self, name: String) {
@@ -146,7 +167,7 @@ impl Jobs {
         self.selected.set(Some(name.clone()));
         spawn_local(async move {
             self.load_history(&name).await;
-            self.poll_while_running();
+            self.schedule_reload();
         });
     }
 
