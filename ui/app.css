@@ -1098,6 +1098,12 @@ td > .badge {
   .toolbar-note {
     display: none;
   }
+
+  /* The schedule is in the job's details, so the list keeps what fits. */
+  .jobs-table th:nth-child(2),
+  .jobs-table td:nth-child(2) {
+    display: none;
+  }
 }
 
 /* Fingers need bigger targets than a mouse pointer. */

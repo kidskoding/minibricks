@@ -215,6 +215,7 @@ pub fn App() -> impl IntoView {
     state.start();
     let listener = window_event_listener(leptos::ev::hashchange, move |_| {
         state.view.set(View::current());
+        state.tables_open.set(false);
     });
     on_cleanup(move || listener.remove());
 
