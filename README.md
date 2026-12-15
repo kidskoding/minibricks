@@ -11,7 +11,7 @@ curl -fsSL https://raw.githubusercontent.com/kidskoding/minibricks/master/instal
 minibricks serve
 ```
 
-It opens minibricks in your browser, already signed in, ready to run a query. If no browser opens, as over SSH, open the link it prints. Your tables live in your user data directory, so they're still there the next time you start it.
+It opens minibricks in your browser, already signed in. While the warehouse is empty, the results pane offers three small sample tables, so your first query is one click away. If no browser opens, as over SSH, open the link it prints. Your tables live in your user data directory, so they're still there the next time you start it.
 
 The script installs the latest release to `~/.local/bin`, or to `MINIBRICKS_INSTALL_DIR` if you set it, after checking its SHA-256 checksum. There are builds for Linux on x86_64 and arm64, and for macOS on Apple silicon. The Linux builds need glibc 2.28 or newer, which covers Debian 10, Ubuntu 20.04, RHEL 8 and anything later.
 
@@ -89,6 +89,8 @@ The response has one entry per statement, with the columns, the rows as arrays, 
 ```
 
 The token is printed once. minibricks stores only a hash of it, so if you lose it, revoke it and make a new one. `minibricks token list` shows each token and when it was last used, and `minibricks token revoke laptop` turns one off. `/api/health` is the only API route that works without a token.
+
+`POST /api/samples` adds the sample tables the web UI offers in an empty warehouse: `samples.trips`, `samples.customers` and `samples.orders`. Tables that already exist are left alone.
 
 The server speaks plain HTTP. If it has to be reachable from other machines, put it behind a reverse proxy that handles TLS, so tokens aren't sent in the clear.
 

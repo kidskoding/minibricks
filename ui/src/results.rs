@@ -1,12 +1,19 @@
 use leptos::html::Div;
 use leptos::prelude::*;
+use leptos::task::spawn_local;
 use serde_json::Value;
 
 use crate::alert::Alert;
-use crate::api::ResultSet;
+use crate::api::{self, ResultSet};
 use crate::app::{Output, State};
 use crate::demo::{self, Examples};
+use crate::tree::TreeData;
 use crate::types;
+
+const SAMPLE_QUERY: &str = "SELECT city, count(*) AS trips, round(avg(fare), 2) AS average_fare
+FROM samples.trips
+GROUP BY city
+ORDER BY trips DESC";
 
 /// Formats a count like "1,204 rows".
 fn count(n: usize, word: &str) -> String {
@@ -97,6 +104,7 @@ pub fn Results() -> impl IntoView {
                 </div>
             }
             .into_any(),
+            Output::Empty if state.tree.with(TreeData::is_empty) => view! { <FirstRun/> }.into_any(),
             Output::Empty => view! {
                 <p class="empty">
                     "Write a query and press Run, or pick a table from the list to see its first rows."
@@ -134,6 +142,53 @@ pub fn Results() -> impl IntoView {
                 {content}
             </div>
         </section>
+    }
+}
+
+/// What an empty warehouse shows in place of results: a way to get tables to
+/// query without finding a file first.
+#[component]
+fn FirstRun() -> impl IntoView {
+    let state = expect_context::<State>();
+    let adding = RwSignal::new(false);
+    let error = RwSignal::new(None::<String>);
+
+    let add = move |_| {
+        adding.set(true);
+        error.set(None);
+        spawn_local(async move {
+            let added = api::add_samples().await;
+            adding.set(false);
+            match added {
+                Ok(()) => {
+                    state.refresh();
+                    state.set_query(SAMPLE_QUERY.into());
+                    state.run(SAMPLE_QUERY.into());
+                }
+                Err(failure) => error.set(state.failure(failure)),
+            }
+        });
+    };
+
+    view! {
+        <div class="empty first-run">
+            <p class="first-run-title">"There are no tables yet."</p>
+            <p>
+                "Add three small sample tables to try a query, or read a file by its path with "
+                <code>"SELECT * FROM 'data.csv'"</code> "."
+            </p>
+            {move || error.get().map(|message| view! {
+                <Alert title="Couldn't add the sample tables" message/>
+            })}
+            <button
+                class="button primary"
+                type="button"
+                on:click=add
+                disabled=move || adding.get() || state.running.get()
+            >
+                {move || if adding.get() { "Adding…" } else { "Add sample tables" }}
+            </button>
+        </div>
     }
 }
 

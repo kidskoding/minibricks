@@ -24,6 +24,21 @@ pub enum TreeData {
     Failed(String),
 }
 
+impl TreeData {
+    /// True once the tree has loaded and holds no tables at all.
+    pub fn is_empty(&self) -> bool {
+        match self {
+            Self::Loaded(catalogs) => catalogs.iter().all(|catalog| {
+                catalog
+                    .schemas
+                    .iter()
+                    .all(|schema| schema.tables.is_empty())
+            }),
+            Self::Failed(_) => false,
+        }
+    }
+}
+
 pub struct Catalog {
     name: String,
     schemas: Vec<Schema>,

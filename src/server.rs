@@ -110,6 +110,7 @@ pub fn sign_in_link(addr: SocketAddr, token: &str) -> String {
 pub fn router(engine: Arc<Engine>, tokens: Arc<Tokens>, jobs: Arc<Jobs>) -> Router {
     Router::new()
         .route("/api/sql", post(sql))
+        .route("/api/samples", post(add_samples))
         .merge(job_routes::routes())
         .route_layer(middleware::from_fn_with_state(tokens, require_token))
         .route("/api/health", get(|| async { "ok" }))
@@ -194,6 +195,11 @@ async fn sql(
         .map(|output| output.map(result_set).transpose())
         .collect::<Result<_, _>>()?;
     Ok(Json(SqlResponse { results }))
+}
+
+async fn add_samples(State(engine): State<Arc<Engine>>) -> Result<StatusCode, ApiError> {
+    crate::samples::add(&engine).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 fn result_set(output: Output) -> Result<ResultSet, ApiError> {

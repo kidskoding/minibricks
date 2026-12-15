@@ -99,6 +99,11 @@ pub async fn sql(query: &str) -> Result<Vec<Option<ResultSet>>, Error> {
     parse::<Body>(body).map(|body| body.results)
 }
 
+/// Creates the `samples` tables, leaving any that already exist alone.
+pub async fn add_samples() -> Result<(), Error> {
+    call(Method::POST, "/api/samples", None).await.map(drop)
+}
+
 pub async fn jobs() -> Result<Vec<Job>, Error> {
     #[derive(Deserialize)]
     struct Body {

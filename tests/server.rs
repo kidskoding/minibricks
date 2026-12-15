@@ -378,3 +378,32 @@ async fn without_an_address_it_moves_past_a_taken_port() {
     assert_ne!(ports[0], ports[1]);
     assert!(ports.iter().all(|addr| addr.ip().is_loopback()));
 }
+
+#[tokio::test]
+async fn adds_the_sample_tables_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = app(&dir);
+
+    for _ in 0..2 {
+        let (status, _) = call(&app, "POST", "/api/samples", None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+
+    let (_, body) = post_sql(
+        &app,
+        "SELECT count(*) FROM samples.trips; SELECT count(*) FROM samples.customers; \
+         SELECT count(*) FROM samples.orders",
+    )
+    .await;
+    let counts: Vec<_> = (0..3).map(|i| &body["results"][i]["rows"][0][0]).collect();
+    assert_eq!(counts, [240, 12, 60]);
+}
+
+#[tokio::test]
+async fn adding_samples_needs_a_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let request = Request::post("/api/samples").body(Body::empty()).unwrap();
+    let response = app(&dir).router.oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
