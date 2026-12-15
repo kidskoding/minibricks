@@ -6,7 +6,7 @@ minibricks is one Rust binary. It stores tables in Delta Lake format, runs SQL o
 
 ## Quickstart
 
-Download the archive for your machine from the [releases page](https://github.com/kidskoding/minibricks/releases). There are builds for Linux on x86_64 and arm64, and for macOS on Apple silicon.
+Download the archive for your machine from the [releases page](https://github.com/kidskoding/minibricks/releases). There are builds for Linux on x86_64 and arm64, and for macOS on Apple silicon. The Linux builds need glibc 2.28 or newer, which covers Debian 10, Ubuntu 20.04, RHEL 8 and anything later.
 
 ```sh
 tar -xzf minibricks-*.tar.gz
