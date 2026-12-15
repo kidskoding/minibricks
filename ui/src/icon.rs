@@ -35,7 +35,7 @@ pub fn Icon(glyph: Glyph) -> impl IntoView {
         }
         .into_any(),
         Glyph::Play => view! {
-            <path d="M4.5 2.8v10.4a.6.6 0 0 0 .9.5l8.2-5.2a.6.6 0 0 0 0-1L5.4 2.3a.6.6 0 0 0-.9.5z"/>
+            <path class="solid" d="M4.5 2.8v10.4a.6.6 0 0 0 .9.5l8.2-5.2a.6.6 0 0 0 0-1L5.4 2.3a.6.6 0 0 0-.9.5z"/>
         }
         .into_any(),
         Glyph::Refresh => view! { <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3.5H10"/> }.into_any(),
