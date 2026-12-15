@@ -228,6 +228,12 @@ async fn the_browser_checks_the_web_ui_is_current() {
             .is_empty()
     );
 
+    let weak = format!("\"from-an-older-build\", W/{tag}");
+    for condition in [weak.as_str(), "*"] {
+        let response = get("/app.css", Some(condition)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
+    }
+
     let response = get("/app.css", Some("\"from-an-older-build\""))
         .await
         .unwrap();

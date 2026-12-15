@@ -73,7 +73,12 @@ async fn asset(request: HeaderMap, content_type: &'static str, body: &'static [u
     let unchanged = request
         .get(IF_NONE_MATCH)
         .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.split(',').any(|t| t.trim() == tag));
+        .is_some_and(|value| {
+            value.split(',').map(str::trim).any(|t| {
+                // GET compares tags weakly, so a W/ prefix still matches.
+                t == "*" || t.strip_prefix("W/").unwrap_or(t) == tag
+            })
+        });
     if unchanged {
         return (StatusCode::NOT_MODIFIED, headers).into_response();
     }
