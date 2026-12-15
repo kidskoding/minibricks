@@ -83,6 +83,27 @@ The server also hosts a small web UI at the same address, so `minibricks serve` 
 
 The UI is plain HTML, CSS and JavaScript compiled into the binary. There's no Node build and nothing else to deploy.
 
+### Scheduled jobs
+
+A job is SQL that runs on a cron schedule, like a nightly rollup:
+
+```sh
+minibricks job create daily-sales --schedule "0 2 * * *" \
+  "INSERT INTO sales_by_day SELECT date_trunc('day', at), sum(amount) FROM sales GROUP BY 1"
+```
+
+Jobs run while `minibricks serve` is running, and a job added from the command line is picked up within a few seconds. Schedules use the five cron fields (minute, hour, day of month, month, day of week) and are read in UTC. If the server was down when a run was due, that run is skipped rather than made up later. A run that's still going when the job comes due again isn't started twice.
+
+```sh
+minibricks job list               # name, schedule, active or paused
+minibricks job run daily-sales    # run it now and wait
+minibricks job runs daily-sales   # recent runs, newest first, with any error
+minibricks job pause daily-sales  # and resume
+minibricks job delete daily-sales
+```
+
+The last 100 runs of each job are kept. A job's statements run in order and it stops at the first error, which is saved with the run. Rows a `SELECT` returns aren't kept, so a job is for statements that write, like `INSERT`, `CREATE TABLE ... AS` and `COPY ... TO`.
+
 ## Development
 
 The Rust toolchain is pinned to a nightly in `rust-toolchain.toml`.
