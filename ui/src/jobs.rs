@@ -711,13 +711,18 @@ fn RunHistory() -> impl IntoView {
                     .map(|run| {
                         let took = took(&run);
                         let error = run.error.clone();
+                        let failed = error.is_some();
                         view! {
-                            <tr>
+                            <tr class:has-error=failed>
                                 <td><Status run=Some(run.clone())/></td>
                                 <td><When iso=run.started_at now=jobs.now/></td>
                                 <td class="number">{took}</td>
-                                <td class="run-error">{error}</td>
                             </tr>
+                            {error.map(|error| view! {
+                                <tr class="run-error">
+                                    <td colspan="3">{error}</td>
+                                </tr>
+                            })}
                         }
                     })
                     .collect_view();
@@ -729,7 +734,6 @@ fn RunHistory() -> impl IntoView {
                                     <th scope="col">"Status"</th>
                                     <th scope="col">"Started"</th>
                                     <th scope="col" class="number">"Took"</th>
-                                    <th scope="col">"Error"</th>
                                 </tr>
                             </thead>
                             <tbody>{rows}</tbody>
