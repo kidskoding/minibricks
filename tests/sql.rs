@@ -1,12 +1,8 @@
-use std::fs;
-use std::process::{Command, Output};
+mod common;
 
-fn minibricks(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_minibricks"))
-        .args(args)
-        .output()
-        .unwrap()
-}
+use std::fs;
+
+use common::{error, minibricks, rows};
 
 #[test]
 fn queries_a_csv_file_by_path() {
@@ -18,17 +14,10 @@ fn queries_a_csv_file_by_path() {
         "SELECT city, sum(miles) AS miles FROM '{}' GROUP BY city ORDER BY city",
         path.display()
     );
-    let out = minibricks(&["sql", &query]);
+    let out = minibricks(&dir.path().join("warehouse"), &query);
 
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let stdout = String::from_utf8(out.stdout).unwrap();
-    let rows: Vec<&str> = stdout.lines().filter(|l| l.starts_with("| ")).collect();
     assert_eq!(
-        rows,
+        rows(&out),
         [
             "| city    | miles |",
             "| chicago | 10    |",
@@ -39,9 +28,8 @@ fn queries_a_csv_file_by_path() {
 
 #[test]
 fn reports_bad_sql_and_exits_nonzero() {
-    let out = minibricks(&["sql", "SELEC 1"]);
+    let dir = tempfile::tempdir().unwrap();
+    let out = minibricks(dir.path(), "SELEC 1");
 
-    assert!(!out.status.success());
-    let stderr = String::from_utf8(out.stderr).unwrap();
-    assert!(stderr.starts_with("error: "), "{stderr}");
+    assert!(error(&out).starts_with("error: "));
 }

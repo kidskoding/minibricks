@@ -20,7 +20,7 @@ minibricks sql "COPY (SELECT * FROM 'trips.csv') TO 'trips.parquet'"
 
 ### Tables
 
-Tables are Delta Lake tables. Each one is a directory in the warehouse, which is `./warehouse` unless you pass `--warehouse` or set `MINIBRICKS_WAREHOUSE`. They stay there between runs:
+Tables are Delta Lake tables and they stay between runs:
 
 ```sh
 minibricks sql "CREATE TABLE trips AS SELECT * FROM 'trips.csv'"
@@ -29,6 +29,20 @@ minibricks sql "SELECT city, sum(miles) FROM trips GROUP BY city"
 ```
 
 `CREATE TABLE` takes a column list or a query, and also `IF NOT EXISTS` and `OR REPLACE`. `DROP TABLE` deletes the table and its data. `UPDATE`, `DELETE` and `MERGE` aren't supported yet.
+
+### Catalogs and schemas
+
+Like Databricks, tables have three-part names: `catalog.schema.table`. A table named `trips` is `main.default.trips`, and `sales.orders` is `main.sales.orders`.
+
+```sh
+minibricks sql "CREATE SCHEMA sales; CREATE TABLE sales.orders (id BIGINT, total DOUBLE)"
+minibricks sql "CREATE DATABASE lab; CREATE SCHEMA lab.raw"
+minibricks sql "SHOW TABLES"
+```
+
+`CREATE DATABASE` makes a catalog. `DROP SCHEMA` only drops an empty schema unless you add `CASCADE`.
+
+Everything lives in the warehouse directory: a `minibricks.db` SQLite file with the names, and one directory per table at `<catalog>/<schema>/<table>`. The warehouse is `minibricks` in your user data directory (`~/.local/share/minibricks` on Linux, `~/Library/Application Support/minibricks` on macOS). Pass `--warehouse` or set `MINIBRICKS_WAREHOUSE` to use another one.
 
 ## Development
 
