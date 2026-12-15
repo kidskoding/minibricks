@@ -81,7 +81,7 @@ With [devenv](https://devenv.sh), run:
 devenv shell
 ```
 
-That gives you the pinned nightly with rust-analyzer, the cargo tools listed in `devenv.nix`, and git hooks that run rustfmt, clippy and nixfmt before each commit.
+That gives you the pinned nightly with rust-analyzer, the cargo tools listed in `devenv.nix`, and git hooks that run rustfmt, clippy and alejandra before each commit.
 
 Without devenv, rustup reads `rust-toolchain.toml` and installs the same nightly the first time you run cargo:
 
