@@ -2,7 +2,7 @@
 
 Databricks but lightweight, self-hosted, and free.
 
-minibricks is early. Right now it runs SQL over CSV, Parquet and JSON files. The goal for v1 is a single Rust binary that stores Delta Lake tables, runs SQL over them, runs scheduled jobs, and has a web UI, all on a laptop or a small server.
+minibricks is early. Right now it stores tables in Delta Lake format and runs SQL over them and over CSV, Parquet and JSON files. The goal for v1 is a single Rust binary that stores Delta Lake tables, runs SQL over them, runs scheduled jobs, and has a web UI, all on a laptop or a small server.
 
 ## Usage
 
@@ -17,6 +17,18 @@ minibricks sql "SELECT city, count(*) FROM 'trips.csv' GROUP BY city"
 ```sh
 minibricks sql "COPY (SELECT * FROM 'trips.csv') TO 'trips.parquet'"
 ```
+
+### Tables
+
+Tables are Delta Lake tables. Each one is a directory in the warehouse, which is `./warehouse` unless you pass `--warehouse` or set `MINIBRICKS_WAREHOUSE`. They stay there between runs:
+
+```sh
+minibricks sql "CREATE TABLE trips AS SELECT * FROM 'trips.csv'"
+minibricks sql "INSERT INTO trips VALUES ('peoria', 9)"
+minibricks sql "SELECT city, sum(miles) FROM trips GROUP BY city"
+```
+
+`CREATE TABLE` takes a column list or a query, and also `IF NOT EXISTS` and `OR REPLACE`. `DROP TABLE` deletes the table and its data. `UPDATE`, `DELETE` and `MERGE` aren't supported yet.
 
 ## Development
 
