@@ -149,7 +149,7 @@ Then open http://localhost:8080 and sign in with that token. Every other command
 
 The image is about 65 MB to download. It has no shell, just the binary and the C libraries it links, and it runs as a non-root user.
 
-The published image is for x86_64. To build it yourself, run `docker build -t minibricks .` and use `minibricks` in place of the image name.
+The published image is built for x86_64 and arm64, so it runs natively on Apple silicon and 64-bit Raspberry Pis. To build it yourself, run `docker build -t minibricks .` and use `minibricks` in place of the image name.
 
 ## Development
 

@@ -1,7 +1,8 @@
 name: docker
 
-# Builds the image and checks that it serves. A version tag like v0.1.0 also
-# pushes it to ghcr.io/kidskoding/minibricks as that version and as latest.
+# Builds the image for x86_64 and arm64 and checks that each serves. A version
+# tag like v0.1.0 also pushes it to ghcr.io/kidskoding/minibricks as that
+# version and as latest, with both architectures under one name.
 
 on:
   push:
@@ -17,7 +18,14 @@ on:
 
 jobs:
   image:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, arch: amd64 }
+          - { os: ubuntu-24.04-arm, arch: arm64 }
+    # Each architecture builds on its own runner, since building Rust under
+    # emulation takes hours.
+    runs-on: ${{ matrix.os }}
     permissions:
       contents: read
       packages: write
@@ -30,13 +38,30 @@ jobs:
         run: |
           docker run -d -p 8080:8080 minibricks
           curl -sf --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8080/api/health
-      - name: Push the release
+      - name: Push this architecture
         if: github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_REF_NAME#v}-$ARCH"
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag minibricks "$image"
+          docker push "$image"
+
+  publish:
+    needs: image
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - name: Put both architectures under the version and latest
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version="${GITHUB_REF_NAME#v}"
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker tag minibricks "$image:${GITHUB_REF_NAME#v}"
-          docker tag minibricks "$image:latest"
-          docker push --all-tags "$image"
+          docker buildx imagetools create -t "$image:$version" -t "$image:latest" \
+            "$image:$version-amd64" "$image:$version-arm64"
