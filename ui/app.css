@@ -1068,9 +1068,15 @@ td > .badge {
   vertical-align: top;
 }
 
-.runs-table .run-error {
-  min-width: 16rem;
-  max-width: 32rem;
+/* A failed run's error sits on its own line under it, at full width. */
+.runs-table .has-error td {
+  border-bottom: 0;
+}
+
+.runs-table .run-error td {
+  max-width: none;
+  padding-top: 0;
+  padding-bottom: var(--space-2);
   white-space: normal;
   overflow-wrap: anywhere;
   font-size: var(--text-sm);
