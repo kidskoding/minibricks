@@ -22,9 +22,16 @@ const TREE = `
   WHERE table_schema <> 'information_schema'
   ORDER BY table_catalog, table_schema, table_name`;
 
+// The UI offers these as sample queries to try.
 const EXAMPLES = [
-  "SELECT city, count(*) AS trips, round(avg(fare), 2) AS average_fare FROM rides.trips GROUP BY city ORDER BY trips DESC",
-  "SELECT c.name, count(*) AS orders, sum(o.total) AS spent FROM sales.orders o JOIN sales.customers c ON c.id = o.customer_id GROUP BY c.name ORDER BY spent DESC",
+  {
+    title: "Trips and average fare by city",
+    sql: "SELECT city, count(*) AS trips, round(avg(fare), 2) AS average_fare FROM rides.trips GROUP BY city ORDER BY trips DESC",
+  },
+  {
+    title: "What each customer spent",
+    sql: "SELECT c.name, count(*) AS orders, sum(o.total) AS spent FROM sales.orders o JOIN sales.customers c ON c.id = o.customer_id GROUP BY c.name ORDER BY spent DESC",
+  },
 ];
 
 const normalize = (sql) => sql.replace(/\s+/g, " ").trim().replace(/;$/, "");
@@ -57,7 +64,7 @@ async function record() {
     await run(`DESCRIBE ${table}`);
     await run(`SELECT * FROM ${table} LIMIT 100`);
   }
-  for (const query of EXAMPLES) {
+  for (const { sql: query } of EXAMPLES) {
     await run(query);
   }
 
@@ -71,7 +78,7 @@ async function record() {
       await read(`${path}/runs${limit}`);
     }
   }
-  return { sql, get, examples: EXAMPLES };
+  return { sql, get };
 }
 
 // Cloudflare serves site/ itself, so the security headers the server puts on
@@ -126,11 +133,13 @@ function labelDemo(page) {
     throw new Error("the UI's page has no </head> to add demo.css to");
   }
   // The meta tag tells the UI to offer an Enter demo button instead of
-  // asking for a token.
+  // asking for a token. A JSON script isn't run, so the CSP allows it.
+  const examples = JSON.stringify(EXAMPLES).replaceAll("<", "\\u003c");
   return Buffer.from(
     html.replace(
       "</head>",
-      '<meta name="minibricks-demo">\n<link rel="stylesheet" href="/demo.css">\n</head>',
+      '<meta name="minibricks-demo">\n<link rel="stylesheet" href="/demo.css">\n' +
+        `<script type="application/json" id="minibricks-examples">${examples}</script>\n</head>`,
     ),
   );
 }

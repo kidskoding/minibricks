@@ -4,24 +4,18 @@ use leptos::task::spawn_local;
 
 use crate::api;
 use crate::app::{Session, State};
+use crate::demo;
 use crate::icon::Brand;
 use crate::storage;
 
 #[component]
 pub fn SignIn() -> impl IntoView {
-    if is_demo() {
+    // Any token works in the demo, so asking for one would only get in the way.
+    if demo::is_demo() {
         view! { <EnterDemo/> }.into_any()
     } else {
         view! { <TokenSignIn/> }.into_any()
     }
-}
-
-/// The demo's build marks its page this way. Any token works there, so asking
-/// for one would only get in the way.
-fn is_demo() -> bool {
-    document()
-        .query_selector("meta[name=minibricks-demo]")
-        .is_ok_and(|meta| meta.is_some())
 }
 
 /// Saves the token and loads the table tree with it, which checks it.

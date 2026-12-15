@@ -2,6 +2,7 @@ mod alert;
 mod api;
 mod app;
 mod cron;
+mod demo;
 mod editor;
 mod icon;
 mod jobs;

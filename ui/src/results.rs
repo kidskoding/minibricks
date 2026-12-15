@@ -5,6 +5,7 @@ use serde_json::Value;
 use crate::alert::Alert;
 use crate::api::ResultSet;
 use crate::app::{Output, State};
+use crate::demo::{self, Examples};
 use crate::types;
 
 /// Formats a count like "1,204 rows".
@@ -89,8 +90,17 @@ pub fn Results() -> impl IntoView {
 
     let content = move || {
         state.output.with(|output| match output {
+            Output::Empty if demo::is_demo() => view! {
+                <div class="empty">
+                    <p>"This demo runs on sample data. Preview a table from the list, or try one of these:"</p>
+                    <Examples/>
+                </div>
+            }
+            .into_any(),
             Output::Empty => view! {
-                <p class="empty">"Run a query to see its results here, or preview a table from the list."</p>
+                <p class="empty">
+                    "Write a query and press Run, or pick a table from the list to see its first rows."
+                </p>
             }
             .into_any(),
             Output::Nothing { statements, .. } => {
@@ -100,6 +110,12 @@ pub fn Results() -> impl IntoView {
                 };
                 view! { <p class="empty">{format!("{done} Nothing to show.")}</p> }.into_any()
             }
+            Output::Failed(message) if demo::is_demo() => view! {
+                <Alert title="The demo can't run that query" message=message.clone()>
+                    <Examples/>
+                </Alert>
+            }
+            .into_any(),
             Output::Failed(message) => {
                 view! { <Alert title="The query failed" message=message.clone()/> }.into_any()
             }
