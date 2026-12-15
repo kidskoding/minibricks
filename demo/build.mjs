@@ -125,7 +125,14 @@ function labelDemo(page) {
   if (!html.includes("</head>")) {
     throw new Error("the UI's page has no </head> to add demo.css to");
   }
-  return Buffer.from(html.replace("</head>", '<link rel="stylesheet" href="/demo.css">\n</head>'));
+  // The meta tag tells the UI to offer an Enter demo button instead of
+  // asking for a token.
+  return Buffer.from(
+    html.replace(
+      "</head>",
+      '<meta name="minibricks-demo">\n<link rel="stylesheet" href="/demo.css">\n</head>',
+    ),
+  );
 }
 
 const files = await copyUi();
