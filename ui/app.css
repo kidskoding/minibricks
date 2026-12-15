@@ -17,6 +17,23 @@
   --danger: oklch(48% 0.17 25);
   --danger-ground: oklch(96% 0.025 25);
 
+  --text-2xs: 0.6875rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-lg: 1.125rem;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+
+  --control: 2rem;
+  --control-lg: 2.25rem;
+  --row: 1.75rem;
+
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, monospace;
   --radius: 6px;
@@ -58,7 +75,7 @@ body {
 body {
   background: var(--ground);
   color: var(--text);
-  font: 0.875rem/1.45 var(--sans);
+  font: var(--text-md)/1.45 var(--sans);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -85,11 +102,7 @@ textarea {
 code,
 kbd {
   font-family: var(--mono);
-  font-size: 0.8125rem;
-}
-
-.sprite {
-  display: none;
+  font-size: var(--text-sm);
 }
 
 .icon {
@@ -113,9 +126,9 @@ kbd {
 .brand {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
   margin: 0;
-  font-size: 0.9375rem;
+  font-size: var(--text-md);
   font-weight: 650;
   letter-spacing: -0.01em;
 }
@@ -134,9 +147,9 @@ kbd {
 .button {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
-  height: 2rem;
-  padding: 0 0.875rem;
+  gap: var(--space-2);
+  height: var(--control);
+  padding: 0 var(--space-4);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--raised);
@@ -173,7 +186,7 @@ kbd {
 .ghost-button {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-2);
   border: 0;
   border-radius: var(--radius);
   background: none;
@@ -184,13 +197,13 @@ kbd {
 
 .icon-button {
   justify-content: center;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: var(--row);
+  height: var(--row);
 }
 
 .ghost-button {
-  height: 2rem;
-  padding: 0 0.5rem;
+  height: var(--control);
+  padding: 0 var(--space-2);
 }
 
 .icon-button:hover,
@@ -215,38 +228,38 @@ kbd {
   display: grid;
   place-items: center;
   min-height: 100%;
-  padding: 1.5rem;
+  padding: var(--space-6);
 }
 
 .sign-in-card {
   display: flex;
   flex-direction: column;
   width: min(100%, 22rem);
-  padding: 1.75rem;
+  padding: var(--space-6);
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--raised);
   box-shadow: 0 1px 2px oklch(0% 0 0 / 0.04), 0 8px 24px oklch(0% 0 0 / 0.06);
 }
 
-.sign-in-card .brand {
-  margin-bottom: 1.5rem;
-  font-size: 1.125rem;
+.sign-in-card h1 {
+  margin: 0 0 var(--space-6);
+  font-size: var(--text-lg);
 }
 
 .sign-in-card label {
-  margin-bottom: 0.375rem;
+  margin-bottom: var(--space-2);
   font-weight: 550;
 }
 
 .sign-in-card input {
-  height: 2.25rem;
-  padding: 0 0.625rem;
+  height: var(--control-lg);
+  padding: 0 var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--ground);
   font-family: var(--mono);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
 }
 
 .sign-in-card input[aria-invalid="true"] {
@@ -254,21 +267,21 @@ kbd {
 }
 
 .field-error {
-  min-height: 1.25rem;
-  margin: 0.375rem 0 0.75rem;
+  min-height: var(--space-5);
+  margin: 0.375rem 0 var(--space-3);
   color: var(--danger);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
 }
 
 .sign-in-card .button {
   justify-content: center;
-  height: 2.25rem;
+  height: var(--control-lg);
 }
 
 .hint {
-  margin: 1rem 0 0;
+  margin: var(--space-4) 0 0;
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
 }
 
 /* Layout */
@@ -291,26 +304,26 @@ kbd {
   display: flex;
   align-items: center;
   height: 3rem;
-  padding: 0 1rem;
+  padding: 0 var(--space-4);
 }
 
 .sidebar-section {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.75rem 0.5rem 0.25rem 1rem;
+  padding: var(--space-3) var(--space-2) var(--space-1) var(--space-4);
 }
 
 .sidebar-section h2 {
   margin: 0;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 600;
   letter-spacing: 0.01em;
 }
 
 .sidebar-footer {
-  padding: 0.5rem;
+  padding: var(--space-2);
   border-top: 1px solid var(--line);
 }
 
@@ -326,7 +339,7 @@ kbd {
 .tree {
   flex: 1;
   overflow: auto;
-  padding: 0 0.5rem 0.75rem;
+  padding: 0 var(--space-2) var(--space-3);
 }
 
 .tree details > summary {
@@ -340,10 +353,10 @@ kbd {
 .tree-row {
   display: flex;
   align-items: center;
-  gap: 0.4375rem;
+  gap: var(--space-2);
   width: 100%;
-  min-height: 1.75rem;
-  padding: 0 0.5rem;
+  min-height: var(--row);
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius);
   background: none;
@@ -387,21 +400,21 @@ kbd {
 
 .tree-row.preview {
   width: auto;
-  min-height: 1.5rem;
-  margin: 0 0 0.375rem 1.125rem;
+  min-height: var(--space-6);
+  margin: 0 0 var(--space-2) 1.125rem;
   color: var(--accent);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
   font-weight: 550;
 }
 
 .tree-children {
-  margin-left: 0.75rem;
-  padding-left: 0.25rem;
+  margin-left: var(--space-3);
+  padding-left: var(--space-1);
   border-left: 1px solid var(--line);
 }
 
 .columns {
-  margin: 0.125rem 0 0.25rem 1.75rem;
+  margin: 0.125rem 0 var(--space-1) 1.75rem;
   padding: 0;
   list-style: none;
 }
@@ -409,24 +422,24 @@ kbd {
 .columns li {
   display: flex;
   justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.0625rem 0.5rem 0.0625rem 0;
-  font-size: 0.8125rem;
+  gap: var(--space-3);
+  padding: 0.0625rem var(--space-2) 0.0625rem 0;
+  font-size: var(--text-sm);
 }
 
 .columns .type {
   overflow: hidden;
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .tree .note {
-  margin: 0.25rem 0.5rem;
+  margin: var(--space-1) var(--space-2);
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
 }
 
 .tree .note.error {
@@ -448,11 +461,11 @@ kbd {
   height: 13rem;
   min-height: 5rem;
   max-height: 70vh;
-  padding: 1rem 1.25rem;
+  padding: var(--space-4) var(--space-5);
   border: 0;
   background: transparent;
   font-family: var(--mono);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
   line-height: 1.6;
   tab-size: 2;
   resize: vertical;
@@ -470,13 +483,13 @@ kbd {
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 1.25rem 0.75rem;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-5) var(--space-3);
 }
 
 .shortcut {
   display: flex;
-  gap: 0.25rem;
+  gap: var(--space-1);
 }
 
 kbd {
@@ -485,13 +498,13 @@ kbd {
   border-bottom-width: 2px;
   border-radius: 4px;
   color: var(--muted);
-  font-size: 0.6875rem;
+  font-size: var(--text-2xs);
 }
 
 .toolbar-note {
   overflow: hidden;
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -506,15 +519,15 @@ kbd {
 
 .tabs {
   display: flex;
-  gap: 0.25rem;
-  padding: 0.5rem 1.25rem 0;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-5) 0;
   overflow-x: auto;
   border-bottom: 1px solid var(--line);
 }
 
 .tab {
-  height: 2rem;
-  padding: 0 0.75rem;
+  height: var(--control);
+  padding: 0 var(--space-3);
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
@@ -535,12 +548,12 @@ kbd {
 
 .result-meta {
   display: flex;
-  gap: 1rem;
-  min-height: 2.25rem;
+  gap: var(--space-4);
+  min-height: var(--control-lg);
   align-items: center;
-  padding: 0 1.25rem;
+  padding: 0 var(--space-5);
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -564,13 +577,13 @@ kbd {
 }
 
 .result-body > .empty {
-  margin: 2.5rem 1.25rem;
+  margin: 2.5rem var(--space-5);
   color: var(--muted);
 }
 
 .error-panel {
-  margin: 1rem 1.25rem;
-  padding: 0.75rem 1rem;
+  margin: var(--space-4) var(--space-5);
+  padding: var(--space-3) var(--space-4);
   border: 1px solid color-mix(in oklch, var(--danger) 35%, transparent);
   border-radius: var(--radius);
   background: var(--danger-ground);
@@ -578,14 +591,14 @@ kbd {
 
 .error-panel strong {
   display: block;
-  margin-bottom: 0.25rem;
+  margin-bottom: var(--space-1);
   color: var(--danger);
 }
 
 .error-panel pre {
   margin: 0;
   font-family: var(--mono);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -600,7 +613,7 @@ kbd {
 .grid th,
 .grid td {
   max-width: 28rem;
-  padding: 0.3125rem 0.875rem;
+  padding: var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--line);
   overflow: hidden;
   text-align: left;
@@ -610,7 +623,7 @@ kbd {
 
 .grid th:first-child,
 .grid td:first-child {
-  padding-left: 1.25rem;
+  padding-left: var(--space-5);
 }
 
 .grid th {
@@ -627,7 +640,7 @@ kbd {
   display: block;
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 0.6875rem;
+  font-size: var(--text-2xs);
   font-weight: 400;
 }
 
@@ -658,6 +671,15 @@ kbd {
 
   .toolbar-note {
     display: none;
+  }
+}
+
+/* Fingers need bigger targets than a mouse pointer. */
+@media (pointer: coarse) {
+  :root {
+    --control: 2.75rem;
+    --control-lg: 2.75rem;
+    --row: 2.75rem;
   }
 }
 

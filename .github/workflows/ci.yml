@@ -18,4 +18,5 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked
+      - run: cargo clippy -p minibricks-ui --target wasm32-unknown-unknown --locked
       - run: cargo test --locked

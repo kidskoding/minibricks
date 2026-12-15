@@ -6,6 +6,12 @@ description = "Databricks but lightweight, self-hosted, and free"
 license = "MIT"
 repository = "https://github.com/kidskoding/minibricks"
 
+[workspace]
+members = ["ui"]
+# The UI only builds for WebAssembly, so plain cargo commands skip it. build.rs
+# builds it for the server.
+default-members = ["."]
+
 [dependencies]
 async-trait = "0.1"
 axum = "0.8"
@@ -23,6 +29,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+
+[build-dependencies]
+wasm-bindgen-cli-support = "=0.2.130"
 
 [dev-dependencies]
 http-body-util = "0.1"

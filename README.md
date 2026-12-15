@@ -81,7 +81,7 @@ The server speaks plain HTTP. If it has to be reachable from other machines, put
 
 The server also hosts a small web UI at the same address, so `minibricks serve` and then http://localhost:8080 is all it takes. Sign in with an API token, browse catalogs, schemas and tables in the sidebar, and write SQL in the editor. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> (<kbd>⌘</kbd>+<kbd>Enter</kbd> on a Mac) runs the query, or just the part you've selected. When you run several statements, each one that returns rows gets its own tab.
 
-The UI is plain HTML, CSS and JavaScript compiled into the binary. There's no Node build and nothing else to deploy.
+The UI is written in Rust with [Leptos](https://leptos.dev) and compiled to WebAssembly when you build minibricks, then bundled into the binary. There's no Node build and nothing else to deploy.
 
 ### Scheduled jobs
 

@@ -1,0 +1,12 @@
+mod api;
+mod app;
+mod editor;
+mod icon;
+mod results;
+mod sign_in;
+mod storage;
+mod tree;
+
+fn main() {
+    leptos::mount::mount_to_body(app::App);
+}
