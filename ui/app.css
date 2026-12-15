@@ -968,6 +968,12 @@ td > .badge {
   margin: 0;
 }
 
+.facts .cron {
+  margin-left: var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
 .job-sql {
   margin: 0 0 var(--space-5);
   padding: var(--space-3) var(--space-4);
