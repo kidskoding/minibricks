@@ -35,13 +35,11 @@ pub async fn serve(
     addr: SocketAddr,
 ) -> std::io::Result<()> {
     let listener = TcpListener::bind(addr).await?;
+    let token = tokens.start_session().map_err(std::io::Error::other)?;
     eprintln!(
-        "minibricks is listening on http://{}",
-        listener.local_addr()?
+        "minibricks is running. Open this link to sign in:\n\n    {}\n",
+        sign_in_link(listener.local_addr()?, &token)
     );
-    if tokens.is_empty().unwrap_or(false) {
-        eprintln!("There are no API tokens yet. Make one with `minibricks token create <name>`.");
-    }
     let engine = Arc::new(engine);
     let jobs = Arc::new(jobs);
     tokio::spawn(crate::jobs::schedule(engine.clone(), jobs.clone()));
@@ -50,6 +48,17 @@ pub async fn serve(
             tokio::signal::ctrl_c().await.ok();
         })
         .await
+}
+
+/// A link to the web UI that signs in with `token`. The token goes in the
+/// fragment, which browsers never send to the server or put in a Referer.
+pub fn sign_in_link(addr: SocketAddr, token: &str) -> String {
+    let host = if addr.ip().is_unspecified() {
+        format!("localhost:{}", addr.port())
+    } else {
+        addr.to_string()
+    };
+    format!("http://{host}/#token={token}")
 }
 
 /// The API routes but `/api/health` need a token in an

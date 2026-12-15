@@ -6,7 +6,7 @@ use axum::http::{Request, Response, StatusCode, header};
 use http_body_util::BodyExt;
 use minibricks::engine::Engine;
 use minibricks::jobs::Jobs;
-use minibricks::server::{MAX_ROWS, router};
+use minibricks::server::{MAX_ROWS, router, sign_in_link};
 use minibricks::tokens::Tokens;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -151,6 +151,26 @@ async fn sql_needs_a_valid_token() {
     app.tokens.revoke("test").unwrap();
     let (status, _) = post_sql(&app, "SELECT 1").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn the_sign_in_link_token_works_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = app(&dir);
+    let token = app.tokens.start_session().unwrap();
+
+    let (status, _) = post_sql_as(&app, Some(&token), "SELECT 1").await;
+
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[test]
+fn the_sign_in_link_carries_the_token_in_the_fragment() {
+    let link = |addr: &str| sign_in_link(addr.parse().unwrap(), "mbk_1");
+
+    assert_eq!(link("127.0.0.1:8080"), "http://127.0.0.1:8080/#token=mbk_1");
+    assert_eq!(link("0.0.0.0:9000"), "http://localhost:9000/#token=mbk_1");
+    assert_eq!(link("[::1]:8080"), "http://[::1]:8080/#token=mbk_1");
 }
 
 #[tokio::test]

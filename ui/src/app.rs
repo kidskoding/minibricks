@@ -1,5 +1,6 @@
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use wasm_bindgen::JsValue;
 
 use crate::api::{self, ResultSet};
 use crate::editor::Editor;
@@ -10,7 +11,7 @@ use crate::sign_in::SignIn;
 use crate::storage;
 use crate::tree::{self, Tree, TreeData};
 
-const EXPIRED: &str = "Your token stopped working. Sign in again.";
+const EXPIRED: &str = "Your sign-in stopped working. Sign in again.";
 
 /// The page on screen, kept in the URL's hash so a reload or the back button
 /// keeps your place.
@@ -88,6 +89,7 @@ impl State {
     }
 
     fn start(self) {
+        take_link_token();
         if storage::get(storage::TOKEN).is_none() {
             self.session.set(Session::SignedOut);
             return;
@@ -205,6 +207,23 @@ impl State {
             self.shown.set(sets.len() - 1);
             self.output.set(Output::Sets { sets, seconds });
         }
+    }
+}
+
+/// Saves the token from the link `minibricks serve` prints, then takes it out
+/// of the address bar so it isn't left in the history.
+fn take_link_token() {
+    let location = window().location();
+    let Some(token) = location
+        .hash()
+        .ok()
+        .and_then(|hash| hash.strip_prefix("#token=").map(str::to_owned))
+    else {
+        return;
+    };
+    storage::set(storage::TOKEN, &token);
+    if let (Ok(history), Ok(path)) = (window().history(), location.pathname()) {
+        let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&path));
     }
 }
 
