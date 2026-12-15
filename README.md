@@ -44,6 +44,33 @@ minibricks sql "SHOW TABLES"
 
 Everything lives in the warehouse directory: a `minibricks.db` SQLite file with the names, and one directory per table at `<catalog>/<schema>/<table>`. The warehouse is `minibricks` in your user data directory (`~/.local/share/minibricks` on Linux, `~/Library/Application Support/minibricks` on macOS). Pass `--warehouse` or set `MINIBRICKS_WAREHOUSE` to use another one.
 
+### Server
+
+`minibricks serve` runs the same SQL over HTTP. It listens on `127.0.0.1:8080` unless you pass `--addr`:
+
+```sh
+minibricks serve
+curl -X POST localhost:8080/api/sql \
+  -H 'content-type: application/json' \
+  -d '{"query": "SELECT city, count(*) AS trips FROM trips GROUP BY city ORDER BY city"}'
+```
+
+The response has one entry per statement, with the columns, the rows as arrays, and whether the rows were cut off. Decimals come back as strings so they keep every digit. A query sends back at most 10,000 rows. Statements that don't return rows, like `CREATE TABLE`, come back as `null`:
+
+```json
+{
+  "results": [
+    {
+      "columns": [{ "name": "city", "type": "Utf8View" }, { "name": "trips", "type": "Int64" }],
+      "rows": [["chicago", 2], ["urbana", 1]],
+      "truncated": false
+    }
+  ]
+}
+```
+
+There's no sign-in yet, so keep the server on localhost for now.
+
 ## Development
 
 The Rust toolchain is pinned to a nightly in `rust-toolchain.toml`.
