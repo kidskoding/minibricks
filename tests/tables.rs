@@ -144,6 +144,24 @@ fn create_respects_if_not_exists_and_or_replace() {
 }
 
 #[test]
+fn a_failed_create_as_leaves_no_table_behind() {
+    let dir = tempfile::tempdir().unwrap();
+    let fails = "AS SELECT value / (value - 2) AS x FROM range(1, 4)";
+
+    let out = minibricks(dir.path(), &format!("CREATE TABLE t {fails}"));
+    assert!(error(&out).contains("Divide by zero"));
+    let out = minibricks(dir.path(), "SELECT * FROM t");
+    assert!(error(&out).contains("table 'main.default.t' not found"));
+    assert!(!dir.path().join("main/default/t").exists());
+
+    rows(&minibricks(dir.path(), "CREATE TABLE t AS SELECT 1 AS x"));
+    let out = minibricks(dir.path(), &format!("CREATE OR REPLACE TABLE t {fails}"));
+    assert!(error(&out).contains("Divide by zero"));
+    let out = minibricks(dir.path(), "SELECT * FROM t");
+    assert_eq!(rows(&out), ["| x |", "| 1 |"]);
+}
+
+#[test]
 fn drops_a_table_and_its_data() {
     let dir = tempfile::tempdir().unwrap();
     rows(&minibricks(dir.path(), "CREATE TABLE t AS SELECT 1 AS x"));

@@ -11,11 +11,11 @@ use datafusion::arrow::datatypes::Schema;
 use datafusion::catalog::{CatalogProvider, CatalogProviderList, SchemaProvider, TableProvider};
 use datafusion::common::{DataFusionError, Result, exec_err, plan_err};
 use datafusion::datasource::TableType;
-use deltalake::kernel::StructType;
 use deltalake::kernel::engine::arrow_conversion::TryIntoKernel;
+use deltalake::kernel::{StructType, Version};
 use deltalake::operations::create::CreateBuilder;
 use deltalake::protocol::SaveMode;
-use deltalake::{ensure_table_uri, open_table};
+use deltalake::{DeltaTable, ensure_table_uri, open_table};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::db::{self, db_err};
@@ -192,6 +192,43 @@ impl Store {
         Ok(())
     }
 
+    /// The table's current Delta version, or None if there's no such table.
+    pub async fn version(
+        &self,
+        catalog: &str,
+        schema: &str,
+        table: &str,
+    ) -> Result<Option<Version>> {
+        if !self.table_exists(catalog, schema, table)? {
+            return Ok(None);
+        }
+        Ok(self.delta_table(catalog, schema, table).await?.version())
+    }
+
+    /// Takes back a `create_table` whose rows failed to write. A new table is
+    /// dropped, and a replaced one goes back to its `previous` version.
+    pub async fn undo_create(
+        &self,
+        catalog: &str,
+        schema: &str,
+        table: &str,
+        previous: Option<Version>,
+    ) -> Result<()> {
+        match previous {
+            None => {
+                self.drop_table(catalog, schema, table)?;
+            }
+            Some(version) => {
+                self.delta_table(catalog, schema, table)
+                    .await?
+                    .restore()
+                    .with_version_to_restore(version)
+                    .await?;
+            }
+        }
+        Ok(())
+    }
+
     /// Deletes the table and its data. Returns false if there was no such table.
     pub fn drop_table(&self, catalog: &str, schema: &str, table: &str) -> Result<bool> {
         if !self.table_exists(catalog, schema, table)? {
@@ -218,8 +255,12 @@ impl Store {
         if !self.table_exists(catalog, schema, table)? {
             return Ok(None);
         }
-        let table = open_table(ensure_table_uri(self.location(catalog, schema, table)?)?).await?;
+        let table = self.delta_table(catalog, schema, table).await?;
         Ok(Some(table.table_provider().await?))
+    }
+
+    async fn delta_table(&self, catalog: &str, schema: &str, table: &str) -> Result<DeltaTable> {
+        Ok(open_table(ensure_table_uri(self.location(catalog, schema, table)?)?).await?)
     }
 
     fn location(&self, catalog: &str, schema: &str, table: &str) -> Result<String> {

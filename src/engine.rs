@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use datafusion::arrow::datatypes::{DataType, Schema, SchemaRef, TimeUnit};
 use datafusion::arrow::record_batch::RecordBatch;
-use datafusion::common::{Result, SchemaReference, TableReference, not_impl_err, plan_err};
+use datafusion::common::{
+    Result, SchemaReference, TableReference, exec_err, not_impl_err, plan_err,
+};
 use datafusion::dataframe::DataFrameWriteOptions;
 use datafusion::execution::SessionStateBuilder;
 use datafusion::logical_expr::{
@@ -133,6 +135,7 @@ impl Engine {
                 return plan_err!("table '{name}' already exists");
             }
         }
+        let previous = self.store.version(catalog, schema, table).await?;
         let mode = if or_replace {
             SaveMode::Overwrite
         } else {
@@ -157,9 +160,19 @@ impl Engine {
         }
 
         if has_rows {
-            DataFrame::new(self.ctx.state(), input)
+            let written = DataFrame::new(self.ctx.state(), input)
                 .write_table(&name.to_string(), DataFrameWriteOptions::new())
-                .await?;
+                .await;
+            if let Err(e) = written {
+                return match self
+                    .store
+                    .undo_create(catalog, schema, table, previous)
+                    .await
+                {
+                    Ok(()) => Err(e),
+                    Err(undo) => exec_err!("{e}. Taking the table back failed too: {undo}"),
+                };
+            }
         }
         Ok(())
     }
