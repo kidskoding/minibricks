@@ -2,5 +2,8 @@
 name = "minibricks"
 version = "0.1.0"
 edition = "2024"
+description = "Databricks but lightweight, self-hosted, and free"
+license = "MIT"
+repository = "https://github.com/kidskoding/minibricks"
 
 [dependencies]
