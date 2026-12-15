@@ -145,3 +145,28 @@ async fn decimals_keep_their_digits() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["results"][0]["rows"], json!([["12.50", null]]));
 }
+
+#[tokio::test]
+async fn the_web_ui_loads_without_a_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = app(&dir);
+
+    for (path, content_type) in [
+        ("/", "text/html"),
+        ("/app.js", "text/javascript"),
+        ("/app.css", "text/css"),
+        ("/favicon.svg", "image/svg+xml"),
+    ] {
+        let request = Request::get(path).body(Body::empty()).unwrap();
+        let response = app.router.clone().oneshot(request).await.unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_eq!(response.headers()[header::CONTENT_TYPE], content_type);
+        assert!(
+            response.headers()[header::CONTENT_SECURITY_POLICY]
+                .to_str()
+                .unwrap()
+                .starts_with("default-src 'self'")
+        );
+    }
+}

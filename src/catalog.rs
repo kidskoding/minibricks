@@ -10,6 +10,7 @@ use async_trait::async_trait;
 use datafusion::arrow::datatypes::Schema;
 use datafusion::catalog::{CatalogProvider, CatalogProviderList, SchemaProvider, TableProvider};
 use datafusion::common::{DataFusionError, Result, exec_err, plan_err};
+use datafusion::datasource::TableType;
 use deltalake::kernel::StructType;
 use deltalake::kernel::engine::arrow_conversion::TryIntoKernel;
 use deltalake::operations::create::CreateBuilder;
@@ -319,6 +320,13 @@ impl SchemaProvider for Database {
 
     async fn table(&self, name: &str) -> Result<Option<Arc<dyn TableProvider>>> {
         self.store.open_table(&self.catalog, &self.name, name).await
+    }
+
+    /// Every table here is a base table. Answering from the catalog keeps
+    /// `information_schema.tables` from opening each Delta table.
+    async fn table_type(&self, name: &str) -> Result<Option<TableType>> {
+        let exists = self.store.table_exists(&self.catalog, &self.name, name)?;
+        Ok(exists.then_some(TableType::Base))
     }
 
     fn table_exist(&self, name: &str) -> bool {
