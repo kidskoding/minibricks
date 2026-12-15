@@ -14,7 +14,8 @@ use datafusion::logical_expr::{
     DropTable, Expr, LogicalPlan, LogicalPlanBuilder, cast,
 };
 use datafusion::prelude::{DataFrame, SessionConfig, SessionContext};
-use datafusion::sql::parser::DFParser;
+use datafusion::sql::parser::{DFParser, Statement};
+use datafusion::sql::sqlparser::ast::Statement as SqlStatement;
 use deltalake::protocol::SaveMode;
 use futures::TryStreamExt;
 use tokio::sync::{Mutex, MutexGuard};
@@ -71,21 +72,14 @@ impl Engine {
     pub async fn run(&self, sql: &str, max_rows: Option<usize>) -> Result<Vec<Option<Output>>> {
         let mut outputs = Vec::new();
         for statement in DFParser::parse_sql(sql)? {
-            let mut plan = self
-                .ctx
-                .state()
-                .statement_to_plan(statement.clone())
-                .await?;
-            let _writing = match plan {
-                LogicalPlan::Ddl(_) | LogicalPlan::Dml(_) => {
-                    let lock = self.lock().await?;
-                    // Plan again under the lock, so the write starts from the
-                    // warehouse as the last writer left it.
-                    plan = self.ctx.state().statement_to_plan(statement).await?;
-                    Some(lock)
-                }
-                _ => None,
+            // A write plans under the lock, so it starts from the warehouse as
+            // the last writer left it.
+            let _writing = if writes(&statement) {
+                Some(self.lock().await?)
+            } else {
+                None
             };
+            let plan = self.ctx.state().statement_to_plan(statement).await?;
             let output = match plan {
                 LogicalPlan::Ddl(DdlStatement::CreateMemoryTable(create)) => {
                     self.create_table(create).await?;
@@ -278,6 +272,25 @@ impl Engine {
             return plan_err!("schema '{catalog}.{schema}' doesn't exist");
         }
         self.store.drop_schema(catalog, schema, drop.cascade)
+    }
+}
+
+fn writes(statement: &Statement) -> bool {
+    match statement {
+        Statement::Statement(statement) => matches!(
+            **statement,
+            SqlStatement::Insert(_)
+                | SqlStatement::Update(_)
+                | SqlStatement::Delete(_)
+                | SqlStatement::Merge(_)
+                | SqlStatement::Truncate(_)
+                | SqlStatement::CreateTable(_)
+                | SqlStatement::CreateSchema { .. }
+                | SqlStatement::CreateDatabase { .. }
+                | SqlStatement::Drop { .. }
+        ),
+        Statement::Explain(explain) => explain.options.analyze && writes(&explain.statement),
+        _ => false,
     }
 }
 
