@@ -39,29 +39,30 @@ const ASSETS: [(&str, &str, &[u8]); 6] = [
     ("/ui_bg.wasm", "application/wasm", built!("ui_bg.wasm")),
 ];
 
-/// One tag for the whole UI. After an upgrade the browser fetches every file
-/// again, so a new page never runs with an old stylesheet or module.
-static UI_TAG: LazyLock<String> = LazyLock::new(|| {
-    let mut hash = Sha256::new();
-    for (_, _, body) in ASSETS {
-        hash.update(body);
-    }
-    format!("\"{}\"", hex::encode(&hash.finalize()[..8]))
+/// Each file's tag is a hash of its bytes, so after an upgrade the browser
+/// fetches again exactly the files that changed.
+static TAGS: LazyLock<[String; 6]> = LazyLock::new(|| {
+    ASSETS.map(|(_, _, body)| format!("\"{}\"", hex::encode(&Sha256::digest(body)[..8])))
 });
 
 pub fn routes<S: Clone + Send + Sync + 'static>() -> Router<S> {
-    ASSETS
-        .into_iter()
-        .fold(Router::new(), |router, (path, content_type, body)| {
+    ASSETS.into_iter().zip(TAGS.iter()).fold(
+        Router::new(),
+        |router, ((path, content_type, body), tag)| {
             router.route(
                 path,
-                get(move |request: HeaderMap| asset(request, content_type, body)),
+                get(move |request: HeaderMap| asset(request, content_type, body, tag)),
             )
-        })
+        },
+    )
 }
 
-async fn asset(request: HeaderMap, content_type: &'static str, body: &'static [u8]) -> Response {
-    let tag = UI_TAG.as_str();
+async fn asset(
+    request: HeaderMap,
+    content_type: &'static str,
+    body: &'static [u8],
+    tag: &'static str,
+) -> Response {
     // no-cache still stores the file, but the browser checks the tag first.
     let headers = [
         (CONTENT_TYPE, content_type),

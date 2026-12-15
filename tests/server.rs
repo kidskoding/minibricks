@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::{Request, StatusCode, header};
+use axum::http::{Request, Response, StatusCode, header};
 use http_body_util::BodyExt;
 use minibricks::engine::Engine;
 use minibricks::jobs::Jobs;
@@ -209,12 +209,15 @@ async fn the_browser_checks_the_web_ui_is_current() {
             .oneshot(request.body(Body::empty()).unwrap())
     };
 
-    let response = get("/app.css", None).await.unwrap();
+    let tag_of = |response: &Response<Body>| {
+        response.headers()[header::ETAG]
+            .to_str()
+            .unwrap()
+            .to_owned()
+    };
+    let response = get("/ui_bg.wasm", None).await.unwrap();
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
-    let tag = response.headers()[header::ETAG]
-        .to_str()
-        .unwrap()
-        .to_owned();
+    let tag = tag_of(&response);
 
     let response = get("/ui_bg.wasm", Some(&tag)).await.unwrap();
     assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
@@ -228,9 +231,13 @@ async fn the_browser_checks_the_web_ui_is_current() {
             .is_empty()
     );
 
+    let css_tag = tag_of(&get("/app.css", None).await.unwrap());
+    let response = get("/ui_bg.wasm", Some(&css_tag)).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
     let weak = format!("\"from-an-older-build\", W/{tag}");
     for condition in [weak.as_str(), "*"] {
-        let response = get("/app.css", Some(condition)).await.unwrap();
+        let response = get("/ui_bg.wasm", Some(condition)).await.unwrap();
         assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
     }
 
