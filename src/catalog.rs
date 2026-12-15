@@ -148,13 +148,14 @@ impl Store {
         for table in tables {
             self.drop_table(catalog, schema, &table)?;
         }
+        remove_dir_if_present(&self.root.join(catalog).join(schema))?;
         self.db()?
             .execute(
                 "DELETE FROM schemas WHERE catalog = ?1 AND name = ?2",
                 [catalog, schema],
             )
             .map_err(db_err)?;
-        remove_dir_if_present(&self.root.join(catalog).join(schema))
+        Ok(())
     }
 
     /// Creates the Delta table and records it. With `SaveMode::Overwrite` an
@@ -192,17 +193,18 @@ impl Store {
 
     /// Deletes the table and its data. Returns false if there was no such table.
     pub fn drop_table(&self, catalog: &str, schema: &str, table: &str) -> Result<bool> {
-        let deleted = self
-            .db()?
+        if !self.table_exists(catalog, schema, table)? {
+            return Ok(false);
+        }
+        // The data goes first. If that fails, the table is still listed and
+        // dropping it again can finish the job.
+        remove_dir_if_present(&self.root.join(catalog).join(schema).join(table))?;
+        self.db()?
             .execute(
                 "DELETE FROM tables WHERE catalog = ?1 AND schema = ?2 AND name = ?3",
                 [catalog, schema, table],
             )
             .map_err(db_err)?;
-        if deleted == 0 {
-            return Ok(false);
-        }
-        remove_dir_if_present(&self.root.join(catalog).join(schema).join(table))?;
         Ok(true)
     }
 
