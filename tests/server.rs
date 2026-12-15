@@ -131,3 +131,17 @@ async fn sql_needs_a_valid_token() {
     let (status, _) = post_sql(&app, "SELECT 1").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn decimals_keep_their_digits() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let (status, body) = post_sql(
+        &app(&dir),
+        "SELECT CAST(12.5 AS DECIMAL(6, 2)) AS fare, CAST(NULL AS DECIMAL(38, 0)) AS big",
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["results"][0]["rows"], json!([["12.50", null]]));
+}

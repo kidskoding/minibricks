@@ -59,7 +59,7 @@ curl -X POST localhost:8080/api/sql \
   -d '{"query": "SELECT city, count(*) AS trips FROM trips GROUP BY city ORDER BY city"}'
 ```
 
-The response has one entry per statement, with the columns, the rows as arrays, and whether the rows were cut off. A query sends back at most 10,000 rows. Statements that don't return rows, like `CREATE TABLE`, come back as `null`:
+The response has one entry per statement, with the columns, the rows as arrays, and whether the rows were cut off. Decimals come back as strings so they keep every digit. A query sends back at most 10,000 rows. Statements that don't return rows, like `CREATE TABLE`, come back as `null`:
 
 ```json
 {

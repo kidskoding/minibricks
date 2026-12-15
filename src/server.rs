@@ -8,7 +8,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use datafusion::arrow::array::ArrayRef;
-use datafusion::arrow::datatypes::{Field, Schema};
+use datafusion::arrow::compute::cast;
+use datafusion::arrow::datatypes::{DataType, Field, Schema};
 use datafusion::arrow::json::writer::{JsonArray, WriterBuilder};
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::error::DataFusionError;
@@ -146,6 +147,15 @@ fn column_values(column: &ArrayRef) -> Result<Vec<Value>, ApiError> {
     if column.is_empty() {
         return Ok(Vec::new());
     }
+    // A decimal as a JSON number would be read back as a float, turning 12.50
+    // into 12.5 and rounding big values, so decimals are sent as strings.
+    let column = match column.data_type() {
+        DataType::Decimal32(..)
+        | DataType::Decimal64(..)
+        | DataType::Decimal128(..)
+        | DataType::Decimal256(..) => &cast(column, &DataType::Utf8)?,
+        _ => column,
+    };
     let field = Field::new("v", column.data_type().clone(), true);
     let batch = RecordBatch::try_new(Arc::new(Schema::new(vec![field])), vec![column.clone()])?;
     let mut writer = WriterBuilder::new()
