@@ -195,6 +195,46 @@ async fn the_web_ui_loads_without_a_token() {
 }
 
 #[tokio::test]
+async fn the_browser_checks_the_web_ui_is_current() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = app(&dir);
+
+    let get = |path: &str, tag: Option<&str>| {
+        let mut request = Request::get(path);
+        if let Some(tag) = tag {
+            request = request.header(header::IF_NONE_MATCH, tag);
+        }
+        app.router
+            .clone()
+            .oneshot(request.body(Body::empty()).unwrap())
+    };
+
+    let response = get("/app.css", None).await.unwrap();
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-cache");
+    let tag = response.headers()[header::ETAG]
+        .to_str()
+        .unwrap()
+        .to_owned();
+
+    let response = get("/ui_bg.wasm", Some(&tag)).await.unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
+    assert!(
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .is_empty()
+    );
+
+    let response = get("/app.css", Some("\"from-an-older-build\""))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
 async fn create_list_pause_and_delete_jobs() {
     let dir = tempfile::tempdir().unwrap();
     let app = app(&dir);
