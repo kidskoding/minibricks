@@ -2,6 +2,7 @@ mod api;
 mod app;
 mod editor;
 mod icon;
+mod jobs;
 mod results;
 mod sign_in;
 mod storage;
