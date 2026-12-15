@@ -74,6 +74,21 @@ async function record() {
   return { sql, get, examples: EXAMPLES };
 }
 
+// Cloudflare serves site/ itself, so the security headers the server puts on
+// the UI go into a _headers file to keep the preview as locked down.
+async function keepHeaders(headers) {
+  const names = ["content-security-policy", "x-content-type-options"];
+  const lines = names.map((name) => {
+    const value = headers.get(name);
+    if (!value) {
+      throw new Error(`the server sent the UI without a ${name} header`);
+    }
+    return `  ${name}: ${value}`;
+  });
+  await mkdir(site, { recursive: true });
+  await writeFile(join(site, "_headers"), ["/*", ...lines, ""].join("\n"));
+}
+
 // Fetches the UI's page and every file it refers to by an absolute path.
 async function copyUi() {
   await rm(site, { recursive: true, force: true });
@@ -84,6 +99,9 @@ async function copyUi() {
     const response = await fetch(server + path);
     if (!response.ok) {
       throw new Error(`GET ${path} answered ${response.status}`);
+    }
+    if (path === "/") {
+      await keepHeaders(response.headers);
     }
     const bytes = Buffer.from(await response.arrayBuffer());
     const file = join(site, path === "/" ? "index.html" : path);
