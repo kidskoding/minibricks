@@ -1,10 +1,11 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use datafusion::arrow::datatypes::{DataType, Schema, SchemaRef, TimeUnit};
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::common::{
-    Result, SchemaReference, TableReference, exec_err, not_impl_err, plan_err,
+    DataFusionError, Result, SchemaReference, TableReference, exec_err, not_impl_err, plan_err,
 };
 use datafusion::dataframe::DataFrameWriteOptions;
 use datafusion::execution::SessionStateBuilder;
@@ -16,6 +17,7 @@ use datafusion::prelude::{DataFrame, SessionConfig, SessionContext};
 use datafusion::sql::parser::DFParser;
 use deltalake::protocol::SaveMode;
 use futures::TryStreamExt;
+use tokio::sync::OwnedMutexGuard;
 
 use crate::catalog::{Catalogs, DEFAULT_CATALOG, DEFAULT_SCHEMA, Store};
 
@@ -23,6 +25,10 @@ use crate::catalog::{Catalogs, DEFAULT_CATALOG, DEFAULT_SCHEMA, Store};
 pub struct Engine {
     store: Arc<Store>,
     ctx: SessionContext,
+    /// One lock per table, held by each statement that writes to it, so a
+    /// failed CREATE TABLE AS can take itself back without undoing another
+    /// request's write.
+    writers: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 /// What one statement returned. Statements that change the catalog return
@@ -47,7 +53,11 @@ impl Engine {
             .with_catalog_list(Arc::new(Catalogs(store.clone())))
             .build();
         let ctx = SessionContext::new_with_state(state).enable_url_table();
-        Ok(Self { store, ctx })
+        Ok(Self {
+            store,
+            ctx,
+            writers: Mutex::default(),
+        })
     }
 
     /// Runs each statement in `sql` in order and stops at the first error.
@@ -55,7 +65,28 @@ impl Engine {
     pub async fn run(&self, sql: &str, max_rows: Option<usize>) -> Result<Vec<Option<Output>>> {
         let mut outputs = Vec::new();
         for statement in DFParser::parse_sql(sql)? {
-            let output = match self.ctx.state().statement_to_plan(statement).await? {
+            let mut plan = self
+                .ctx
+                .state()
+                .statement_to_plan(statement.clone())
+                .await?;
+            let written = match &plan {
+                LogicalPlan::Ddl(DdlStatement::CreateMemoryTable(create)) => Some(&create.name),
+                LogicalPlan::Ddl(DdlStatement::DropTable(drop)) => Some(&drop.name),
+                LogicalPlan::Dml(dml) => Some(&dml.table_name),
+                _ => None,
+            };
+            let _writing = match written {
+                Some(table) => {
+                    let lock = self.lock(table).await?;
+                    // Plan again under the lock, so the write starts from the
+                    // table as the last writer left it.
+                    plan = self.ctx.state().statement_to_plan(statement).await?;
+                    Some(lock)
+                }
+                None => None,
+            };
+            let output = match plan {
                 LogicalPlan::Ddl(DdlStatement::CreateMemoryTable(create)) => {
                     self.create_table(create).await?;
                     None
@@ -81,6 +112,18 @@ impl Engine {
             outputs.push(output);
         }
         Ok(outputs)
+    }
+
+    async fn lock(&self, table: &TableReference) -> Result<OwnedMutexGuard<()>> {
+        let name = table.clone().resolve(DEFAULT_CATALOG, DEFAULT_SCHEMA);
+        let lock = self
+            .writers
+            .lock()
+            .map_err(|_| DataFusionError::Execution("the table locks are poisoned".into()))?
+            .entry(name.to_string())
+            .or_default()
+            .clone();
+        Ok(lock.lock_owned().await)
     }
 
     async fn query(&self, plan: LogicalPlan, max_rows: Option<usize>) -> Result<Output> {

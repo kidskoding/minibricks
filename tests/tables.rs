@@ -1,11 +1,13 @@
 mod common;
 
 use std::fs;
+use std::sync::Arc;
 
 use common::{error, minibricks, rows};
 use datafusion::arrow::datatypes::{DataType, Field, Schema};
 use deltalake::protocol::SaveMode;
 use minibricks::catalog::Store;
+use minibricks::engine::Engine;
 
 #[test]
 fn keeps_tables_between_runs() {
@@ -183,6 +185,55 @@ async fn taking_back_a_create_leaves_a_later_change_alone() {
     assert!(undo.to_string().contains("changed in the meantime"));
     let out = minibricks(dir.path(), "SELECT * FROM t");
     assert_eq!(rows(&out), ["| x |", "| 5 |"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_replace_keeps_writes_made_alongside_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = Arc::new(Engine::open(dir.path()).unwrap());
+    engine
+        .run("CREATE TABLE t AS SELECT 0 AS x", None)
+        .await
+        .unwrap();
+
+    let replace = tokio::spawn({
+        let engine = engine.clone();
+        async move {
+            engine
+                .run(
+                    "CREATE OR REPLACE TABLE t AS SELECT value / (value - 2) AS x FROM range(1, 4)",
+                    None,
+                )
+                .await
+        }
+    });
+    let inserts: Vec<_> = (1..=20)
+        .map(|i| {
+            let engine = engine.clone();
+            tokio::spawn(async move {
+                engine
+                    .run(&format!("INSERT INTO t VALUES ({i})"), None)
+                    .await
+            })
+        })
+        .collect();
+    assert!(replace.await.unwrap().is_err());
+    for insert in inserts {
+        insert.await.unwrap().unwrap();
+    }
+
+    let out = engine
+        .run("SELECT count(*) AS n FROM t", None)
+        .await
+        .unwrap();
+    let batch = &out[0].as_ref().unwrap().batches[0];
+    let n = batch
+        .column(0)
+        .as_any()
+        .downcast_ref::<datafusion::arrow::array::Int64Array>()
+        .unwrap()
+        .value(0);
+    assert_eq!(n, 21);
 }
 
 #[test]
