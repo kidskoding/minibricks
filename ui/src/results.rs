@@ -108,7 +108,7 @@ pub fn Results() -> impl IntoView {
             Output::Failed(message) => view! {
                 <div class="error-panel" role="alert">
                     <strong>"The query failed"</strong>
-                    <pre>{message.clone()}</pre>
+                    <p>{message.clone()}</p>
                 </div>
             }
             .into_any(),
