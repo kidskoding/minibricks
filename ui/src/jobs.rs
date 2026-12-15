@@ -282,6 +282,7 @@ fn schedule(cron: &str) -> AnyView {
 fn took(run: &Run) -> Option<String> {
     let seconds = (time_of(run.finished_at.as_deref()?) - time_of(&run.started_at)) / 1000.0;
     Some(match seconds {
+        s if s < 0.001 => "under 1 ms".to_owned(),
         s if s < 1.0 => format!("{:.0} ms", s * 1000.0),
         s if s < 10.0 => format!("{s:.1} s"),
         s if s < 90.0 => format!("{s:.0} s"),
@@ -676,7 +677,7 @@ fn Detail(job: Job) -> impl IntoView {
                 <dt>"Schedule"</dt>
                 <dd>
                     {schedule(&job.schedule)}
-                    {cron::describe(&job.schedule).map(|_| view! { " " <code class="muted">{job.schedule.clone()}</code> })}
+                    {cron::describe(&job.schedule).map(|_| view! { <code class="cron">{job.schedule.clone()}</code> })}
                 </dd>
                 <dt>"Next run"</dt>
                 <dd>{next}</dd>
