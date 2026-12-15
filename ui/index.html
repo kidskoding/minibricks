@@ -33,6 +33,22 @@
     <symbol id="i-refresh" viewBox="0 0 16 16">
       <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3.5H10"/>
     </symbol>
+    <symbol id="i-query" viewBox="0 0 16 16">
+      <path d="M5 4.5 1.5 8 5 11.5M11 4.5 14.5 8 11 11.5"/>
+    </symbol>
+    <symbol id="i-clock" viewBox="0 0 16 16">
+      <circle cx="8" cy="8" r="6.5"/>
+      <path d="M8 4.5V8l2.5 1.5"/>
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 16 16">
+      <path d="M8 3v10M3 8h10"/>
+    </symbol>
+    <symbol id="i-pause" viewBox="0 0 16 16">
+      <path d="M5.5 3.5v9M10.5 3.5v9"/>
+    </symbol>
+    <symbol id="i-trash" viewBox="0 0 16 16">
+      <path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L12 4"/>
+    </symbol>
     <symbol id="i-sign-out" viewBox="0 0 16 16">
       <path d="M6 2.5H3.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1H6M10.5 11 13.5 8l-3-3M13.5 8H6"/>
     </symbol>
@@ -50,10 +66,14 @@
   </main>
 
   <div id="app" class="app" hidden>
-    <nav class="sidebar" aria-label="Tables">
+    <nav class="sidebar" aria-label="minibricks">
       <header class="sidebar-header">
         <span class="brand"><svg class="logo"><use href="#i-logo"/></svg>minibricks</span>
       </header>
+      <div class="views">
+        <a class="view-link" href="#query" data-view="query"><svg class="icon"><use href="#i-query"/></svg>SQL editor</a>
+        <a class="view-link" href="#jobs" data-view="jobs"><svg class="icon"><use href="#i-clock"/></svg>Jobs</a>
+      </div>
       <div class="sidebar-section">
         <h2>Tables</h2>
         <button id="refresh" class="icon-button" type="button" title="Refresh tables" aria-label="Refresh tables">
@@ -68,7 +88,7 @@
       </footer>
     </nav>
 
-    <main class="workspace">
+    <main id="query-view" class="workspace">
       <section class="editor" aria-label="SQL editor">
         <label for="query" class="visually-hidden">SQL</label>
         <textarea id="query" spellcheck="false" autocapitalize="off" autocomplete="off"
@@ -89,6 +109,45 @@
           <p class="empty">Run a query to see its results here.</p>
         </div>
       </section>
+    </main>
+
+    <main id="jobs-view" class="jobs-view" hidden>
+      <header class="page-header">
+        <div>
+          <h1>Jobs</h1>
+          <p class="page-note">SQL that runs on a schedule while the server is up.</p>
+        </div>
+        <button id="new-job" class="button primary" type="button">
+          <svg class="icon"><use href="#i-plus"/></svg>New job
+        </button>
+      </header>
+
+      <form id="job-form" class="job-form" novalidate hidden>
+        <h2>New job</h2>
+        <div class="field">
+          <label for="job-name">Name</label>
+          <input id="job-name" name="name" autocomplete="off" spellcheck="false" maxlength="64">
+          <p class="field-hint">Letters, digits, dashes and underscores.</p>
+        </div>
+        <div class="field">
+          <label for="job-schedule">Schedule</label>
+          <input id="job-schedule" name="schedule" autocomplete="off" spellcheck="false" placeholder="0 2 * * *">
+          <p class="field-hint">Cron in UTC: minute, hour, day of month, month and day of week. <code>0 2 * * *</code> runs at 02:00 every day.</p>
+        </div>
+        <div class="field">
+          <label for="job-sql">SQL</label>
+          <textarea id="job-sql" name="sql" spellcheck="false" autocapitalize="off" rows="6"
+            placeholder="INSERT INTO daily_totals SELECT current_date, count(*) FROM orders"></textarea>
+        </div>
+        <p id="job-form-error" class="field-error" role="alert"></p>
+        <div class="form-actions">
+          <button class="button primary" type="submit">Create job</button>
+          <button id="cancel-job" class="button" type="button">Cancel</button>
+        </div>
+      </form>
+
+      <div id="jobs-list" class="jobs-list"></div>
+      <section id="job-detail" class="job-detail" aria-label="Job details" hidden></section>
     </main>
   </div>
 </body>

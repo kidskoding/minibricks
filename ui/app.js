@@ -7,26 +7,30 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
 class Unauthorized extends Error {}
 
-async function runSql(query) {
+async function api(method, path, body) {
   let response;
   try {
-    response = await fetch("/api/sql", {
-      method: "POST",
+    response = await fetch(path, {
+      method,
       headers: {
         authorization: `Bearer ${localStorage.getItem(TOKEN_KEY)}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify({ query }),
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
     throw new Error("Couldn't reach the minibricks server.");
   }
   if (response.status === 401) throw new Unauthorized();
-  const body = await response.json().catch(() => null);
+  const answer = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(body?.error ?? `The server answered ${response.status}.`);
+    throw new Error(answer?.error ?? `The server answered ${response.status}.`);
   }
-  return body.results;
+  return answer;
+}
+
+async function runSql(query) {
+  return (await api("POST", "/api/sql", { query })).results;
 }
 
 function el(tag, props = {}, ...children) {
@@ -73,13 +77,22 @@ function showSignIn(message = "") {
 function showApp() {
   $("sign-in").hidden = true;
   $("app").hidden = false;
-  $("query").focus();
+  showView();
 }
 
 function signOut(message) {
   localStorage.removeItem(TOKEN_KEY);
   $("token").value = "";
   showSignIn(message);
+}
+
+// Signs out when the token stopped working, and says whether it did.
+function signedOut(error) {
+  if (error instanceof Unauthorized) {
+    signOut("Your token stopped working. Sign in again.");
+    return true;
+  }
+  return false;
 }
 
 $("sign-in-form").addEventListener("submit", async (event) => {
@@ -206,7 +219,7 @@ async function loadColumns(list, catalog, schema, table) {
       ),
     );
   } catch (error) {
-    if (error instanceof Unauthorized) return signOut("Your token stopped working. Sign in again.");
+    if (signedOut(error)) return;
     list.replaceChildren(el("li", { className: "note error", textContent: error.message }));
   }
 }
@@ -219,7 +232,7 @@ function preview(catalog, schema, table) {
 
 $("refresh").addEventListener("click", () =>
   loadTree().catch((error) => {
-    if (error instanceof Unauthorized) return signOut("Your token stopped working. Sign in again.");
+    if (signedOut(error)) return;
     $("tree").replaceChildren(el("p", { className: "note error", textContent: error.message }));
   }),
 );
@@ -249,7 +262,7 @@ async function run() {
     // CREATE and DROP come back as null, so a null means the tree may be stale.
     if (results.includes(null)) loadTree().catch(() => {});
   } catch (error) {
-    if (error instanceof Unauthorized) return signOut("Your token stopped working. Sign in again.");
+    if (signedOut(error)) return;
     showError(error.message);
   } finally {
     running = false;
@@ -344,6 +357,278 @@ $("query").addEventListener("keydown", (event) => {
   }
 });
 $("run").addEventListener("click", run);
+
+// Views
+
+function showView() {
+  const view = location.hash === "#jobs" ? "jobs" : "query";
+  $("query-view").hidden = view !== "query";
+  $("jobs-view").hidden = view !== "jobs";
+  for (const link of document.querySelectorAll(".view-link")) {
+    if (link.dataset.view === view) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  if (view === "jobs") loadJobs();
+  else {
+    stopPolling();
+    $("query").focus();
+  }
+}
+
+window.addEventListener("hashchange", showView);
+
+// Jobs
+
+const relativeTime = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+let jobs = [];
+let selectedJob = null;
+let pollTimer = null;
+
+function timeNode(iso) {
+  const date = new Date(iso);
+  return el("time", { dateTime: iso, title: dateTime.format(date), textContent: relative(date) });
+}
+
+function relative(date) {
+  const seconds = (date - Date.now()) / 1000;
+  const size = Math.abs(seconds);
+  if (size < 45) return seconds < 0 ? "just now" : "in a few seconds";
+  if (size < 45 * 60) return relativeTime.format(Math.round(seconds / 60), "minute");
+  if (size < 22 * 3600) return relativeTime.format(Math.round(seconds / 3600), "hour");
+  return relativeTime.format(Math.round(seconds / 86400), "day");
+}
+
+function duration(run) {
+  if (!run.finished_at) return "";
+  const seconds = Math.round((new Date(run.finished_at) - new Date(run.started_at)) / 1000);
+  if (seconds < 1) return "under a second";
+  if (seconds < 120) return plural(seconds, "second");
+  return plural(Math.round(seconds / 60), "minute");
+}
+
+function statusNode(run) {
+  const labels = { running: "Running", succeeded: "Succeeded", failed: "Failed" };
+  return el("span", { className: `status ${run.status}`, textContent: labels[run.status] });
+}
+
+async function loadJobs() {
+  try {
+    jobs = (await api("GET", "/api/jobs")).jobs;
+    if (selectedJob && !jobs.some((job) => job.name === selectedJob)) selectedJob = null;
+    renderJobs();
+    if (selectedJob) await loadJobDetail();
+    else $("job-detail").hidden = true;
+  } catch (error) {
+    if (signedOut(error)) return;
+    $("jobs-list").replaceChildren(el("p", { className: "note error", textContent: error.message }));
+  }
+  schedulePoll();
+}
+
+// Poll while a run is going so its result shows up without a reload.
+function schedulePoll() {
+  stopPolling();
+  if (!$("jobs-view").hidden && jobs.some((job) => job.last_run?.status === "running")) {
+    pollTimer = setTimeout(loadJobs, 2000);
+  }
+}
+
+function stopPolling() {
+  clearTimeout(pollTimer);
+  pollTimer = null;
+}
+
+function renderJobs() {
+  if (!jobs.length) {
+    $("jobs-list").replaceChildren(
+      el(
+        "div",
+        { className: "jobs-empty" },
+        el("p", { textContent: "No jobs yet." }),
+        el("p", {
+          className: "note",
+          textContent: "A job runs SQL on a schedule, like an INSERT that adds up yesterday's orders every night.",
+        }),
+      ),
+    );
+    return;
+  }
+
+  const head = el(
+    "tr",
+    {},
+    ...["Name", "Schedule", "Next run", "Last run"].map((label) => el("th", { scope: "col", textContent: label })),
+  );
+  const rows = jobs.map((job) => {
+    // The whole row opens the job. The button is there for the keyboard, and
+    // its click bubbles up to the row.
+    const row = el(
+      "tr",
+      {},
+      el("td", {}, el("button", { className: "job-name", type: "button", textContent: job.name })),
+      el("td", {}, el("code", { textContent: job.schedule })),
+      el("td", {}, job.paused ? el("span", { className: "badge", textContent: "Paused" }) : timeNode(job.next_run_at)),
+      el("td", {}, ...(job.last_run ? [statusNode(job.last_run), " ", timeNode(job.last_run.started_at)] : [el("span", { className: "muted", textContent: "Never" })])),
+    );
+    row.addEventListener("click", () => selectJob(job.name));
+    if (job.name === selectedJob) row.setAttribute("aria-selected", "true");
+    return row;
+  });
+  $("jobs-list").replaceChildren(el("table", { className: "grid jobs-table" }, el("thead", {}, head), el("tbody", {}, ...rows)));
+}
+
+async function selectJob(name) {
+  selectedJob = name;
+  closeJobForm();
+  renderJobs();
+  await loadJobDetail();
+  $("job-detail").scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+async function loadJobDetail() {
+  const job = jobs.find((job) => job.name === selectedJob);
+  if (!job) return;
+  let runs;
+  try {
+    runs = (await api("GET", `/api/jobs/${encodeURIComponent(job.name)}/runs`)).runs;
+  } catch (error) {
+    if (signedOut(error)) return;
+    $("job-detail").replaceChildren(el("p", { className: "note error", textContent: error.message }));
+    $("job-detail").hidden = false;
+    return;
+  }
+
+  const runNow = el("button", { className: "button primary", type: "button" }, icon("play"), "Run now");
+  runNow.disabled = job.last_run?.status === "running";
+  runNow.addEventListener("click", () => jobAction(() => api("POST", `/api/jobs/${encodeURIComponent(job.name)}/runs`)));
+  const pause = el("button", { className: "button", type: "button" }, icon(job.paused ? "play" : "pause"), job.paused ? "Resume" : "Pause");
+  pause.addEventListener("click", () =>
+    jobAction(() => api("PATCH", `/api/jobs/${encodeURIComponent(job.name)}`, { paused: !job.paused })),
+  );
+  const remove = el("button", { className: "button danger", type: "button" }, icon("trash"), "Delete");
+  remove.addEventListener("click", () => {
+    if (!confirm(`Delete the job ${job.name} and its run history?`)) return;
+    jobAction(async () => {
+      await api("DELETE", `/api/jobs/${encodeURIComponent(job.name)}`);
+      selectedJob = null;
+    });
+  });
+
+  const facts = el(
+    "dl",
+    { className: "facts" },
+    el("dt", { textContent: "Schedule" }),
+    el("dd", {}, el("code", { textContent: job.schedule }), el("span", { className: "muted", textContent: " UTC" })),
+    el("dt", { textContent: "Next run" }),
+    el("dd", {}, job.paused ? "Paused" : timeNode(job.next_run_at)),
+    el("dt", { textContent: "Created" }),
+    el("dd", {}, timeNode(job.created_at)),
+  );
+
+  $("job-detail").replaceChildren(
+    el(
+      "header",
+      { className: "detail-header" },
+      el("h2", { textContent: job.name }),
+      el("div", { className: "detail-actions" }, runNow, pause, remove),
+    ),
+    facts,
+    el("pre", { className: "job-sql", textContent: job.sql }),
+    el("h3", { textContent: "Recent runs" }),
+    runsTable(runs),
+  );
+  $("job-detail").hidden = false;
+}
+
+function runsTable(runs) {
+  if (!runs.length) return el("p", { className: "note", textContent: "This job hasn't run yet." });
+  const head = el(
+    "tr",
+    {},
+    ...["Started", "Status", "Took", "Error"].map((label) => el("th", { scope: "col", textContent: label })),
+  );
+  const rows = runs.map((run) =>
+    el(
+      "tr",
+      {},
+      el("td", {}, el("time", { dateTime: run.started_at, textContent: dateTime.format(new Date(run.started_at)) })),
+      el("td", {}, statusNode(run)),
+      el("td", { textContent: duration(run) }),
+      el("td", { className: "run-error", textContent: run.error ?? "", title: run.error ?? "" }),
+    ),
+  );
+  return el("table", { className: "grid runs-table" }, el("thead", {}, head), el("tbody", {}, ...rows));
+}
+
+async function jobAction(request) {
+  $("job-detail").querySelectorAll("button").forEach((button) => (button.disabled = true));
+  let message = null;
+  try {
+    await request();
+  } catch (error) {
+    if (signedOut(error)) return;
+    message = error.message;
+  }
+  await loadJobs();
+  if (message) {
+    const panel = el("div", { className: "error-panel" }, el("pre", { textContent: message }));
+    panel.setAttribute("role", "alert");
+    $("job-detail").querySelector(".detail-header")?.after(panel);
+  }
+}
+
+function openJobForm() {
+  $("job-form").reset();
+  $("job-form-error").textContent = "";
+  $("job-form").hidden = false;
+  $("new-job").hidden = true;
+  $("job-name").focus();
+}
+
+function closeJobForm() {
+  $("job-form").hidden = true;
+  $("new-job").hidden = false;
+}
+
+$("new-job").addEventListener("click", openJobForm);
+$("cancel-job").addEventListener("click", closeJobForm);
+
+$("job-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const job = {
+    name: $("job-name").value.trim(),
+    schedule: $("job-schedule").value.trim(),
+    sql: $("job-sql").value,
+  };
+  const missing = [["name", "job-name"], ["schedule", "job-schedule"], ["SQL", "job-sql"]].find(([, id]) => !$(id).value.trim());
+  if (missing) {
+    $("job-form-error").textContent = `Add the job's ${missing[0]}.`;
+    $(missing[1]).focus();
+    return;
+  }
+  const submit = event.currentTarget.querySelector("button[type=submit]");
+  submit.disabled = true;
+  try {
+    await api("POST", "/api/jobs", job);
+    closeJobForm();
+    selectedJob = job.name;
+    await loadJobs();
+  } catch (error) {
+    if (signedOut(error)) return;
+    $("job-form-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+$("job-sql").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && (isMac ? event.metaKey : event.ctrlKey)) {
+    event.preventDefault();
+    $("job-form").requestSubmit();
+  }
+});
 
 // Start
 
