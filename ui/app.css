@@ -269,8 +269,14 @@ kbd {
 }
 
 .sign-in-lead {
-  margin: 0;
+  margin: 0 0 var(--space-5);
   color: var(--muted);
+}
+
+/* Room for an error only once there is one. */
+.sign-in-lead + .field-error:empty {
+  min-height: 0;
+  margin: 0;
 }
 
 .sign-in-card input {

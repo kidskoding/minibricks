@@ -1,4 +1,4 @@
-use leptos::html::{Button, Input};
+use leptos::html::Input;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -109,12 +109,6 @@ fn TokenSignIn() -> impl IntoView {
 fn EnterDemo() -> impl IntoView {
     let state = expect_context::<State>();
     let busy = RwSignal::new(false);
-    let button = NodeRef::<Button>::new();
-    Effect::new(move |_| {
-        if let Some(button) = button.get() {
-            let _ = button.focus();
-        }
-    });
 
     let enter = move |event: leptos::ev::SubmitEvent| {
         event.prevent_default();
@@ -137,12 +131,7 @@ fn EnterDemo() -> impl IntoView {
                 <p class="field-error" role="alert">
                     {move || state.notice.get()}
                 </p>
-                <button
-                    class="button primary"
-                    type="submit"
-                    disabled=move || busy.get()
-                    node_ref=button
-                >
+                <button class="button primary" type="submit" disabled=move || busy.get()>
                     "Enter demo"
                 </button>
             </form>
