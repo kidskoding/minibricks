@@ -9,6 +9,7 @@ use wasm_bindgen::JsValue;
 
 use crate::api::{self, Job, Run};
 use crate::app::{Session, State, View};
+use crate::cron;
 use crate::icon::{Glyph, Icon};
 
 /// How often the page checks back while a run is going.
@@ -269,10 +270,19 @@ fn relative(at: f64, now: f64) -> String {
     }
 }
 
+/// A schedule in words where it's a common one, or as cron.
+fn schedule(cron: &str) -> AnyView {
+    match cron::describe(cron) {
+        Some(words) => view! { <span title=cron.to_owned()>{words}</span> }.into_any(),
+        None => view! { <code>{cron.to_owned()}</code>" UTC" }.into_any(),
+    }
+}
+
 /// How long a run took, or nothing while it's still going.
 fn took(run: &Run) -> Option<String> {
     let seconds = (time_of(run.finished_at.as_deref()?) - time_of(&run.started_at)) / 1000.0;
     Some(match seconds {
+        s if s < 1.0 => format!("{:.0} ms", s * 1000.0),
         s if s < 10.0 => format!("{s:.1} s"),
         s if s < 90.0 => format!("{s:.0} s"),
         s => format!("{:.0} min", s / 60.0),
@@ -421,7 +431,7 @@ fn JobRow(job: Job) -> impl IntoView {
                     {name}
                 </button>
             </td>
-            <td><code>{job.schedule}</code></td>
+            <td>{schedule(&job.schedule)}</td>
             <td>{next}</td>
             <td><Status run=job.last_run/></td>
         </tr>
@@ -664,7 +674,10 @@ fn Detail(job: Job) -> impl IntoView {
             })}
             <dl class="facts">
                 <dt>"Schedule"</dt>
-                <dd><code>{job.schedule}</code>" UTC"</dd>
+                <dd>
+                    {schedule(&job.schedule)}
+                    {cron::describe(&job.schedule).map(|_| view! { " " <code class="muted">{job.schedule.clone()}</code> })}
+                </dd>
                 <dt>"Next run"</dt>
                 <dd>{next}</dd>
                 <dt>"Created"</dt>

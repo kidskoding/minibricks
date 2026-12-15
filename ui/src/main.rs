@@ -1,5 +1,6 @@
 mod api;
 mod app;
+mod cron;
 mod editor;
 mod icon;
 mod jobs;
