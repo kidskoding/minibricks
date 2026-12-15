@@ -161,6 +161,7 @@ kbd {
   border-radius: var(--radius);
   background: var(--raised);
   font-weight: 550;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 150ms var(--ease), transform 100ms var(--ease);
 }
@@ -962,8 +963,15 @@ td > .badge {
   overflow-x: auto;
 }
 
+.runs-table td {
+  vertical-align: top;
+}
+
 .runs-table .run-error {
-  max-width: 24rem;
+  min-width: 16rem;
+  max-width: 32rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
   color: var(--danger);
   font-family: var(--mono);
   font-size: var(--text-xs);
