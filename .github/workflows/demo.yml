@@ -48,7 +48,7 @@ jobs:
           export MINIBRICKS_WAREHOUSE="$RUNNER_TEMP/warehouse"
           demo/seed.sh target/debug/minibricks
           token=$(target/debug/minibricks token create demo)
-          target/debug/minibricks serve --addr 127.0.0.1:8080 &
+          target/debug/minibricks serve --addr 127.0.0.1:8080 --headless &
           curl -sf --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/api/health
           node demo/build.mjs http://127.0.0.1:8080 "$token"
       - name: Deploy master

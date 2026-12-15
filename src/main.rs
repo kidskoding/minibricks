@@ -31,12 +31,16 @@ enum Command {
         /// SELECT * FROM 'trips.parquet'
         query: String,
     },
-    /// Serve the HTTP API
+    /// Serve the web UI and the HTTP API, and open the UI in your browser
     Serve {
         /// The address to listen on. Use 0.0.0.0:8080 to accept connections
-        /// from other machines.
-        #[arg(long, default_value = "127.0.0.1:8080")]
-        addr: SocketAddr,
+        /// from other machines. [default: 127.0.0.1:8080, or the next free
+        /// port after it]
+        #[arg(long)]
+        addr: Option<SocketAddr>,
+        /// Don't open a browser
+        #[arg(long)]
+        headless: bool,
     },
     /// Manage the tokens that sign in to the HTTP API
     #[command(subcommand)]
@@ -109,11 +113,11 @@ async fn main() -> ExitCode {
 async fn run(command: Command, warehouse: &Path) -> Result<()> {
     match command {
         Command::Sql { query } => sql(&Engine::open(warehouse)?, &query).await,
-        Command::Serve { addr } => {
+        Command::Serve { addr, headless } => {
             let engine = Engine::open(warehouse)?;
             let tokens = Tokens::open(warehouse)?;
             let jobs = Jobs::open(warehouse)?;
-            Ok(minibricks::server::serve(engine, tokens, jobs, addr).await?)
+            Ok(minibricks::server::serve(engine, tokens, jobs, addr, !headless).await?)
         }
         Command::Token(command) => token(&Tokens::open(warehouse)?, command),
         Command::Job(command) => job(warehouse, command).await,

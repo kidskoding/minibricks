@@ -21,4 +21,4 @@ EXPOSE 8080
 # The server shuts down cleanly on Ctrl+C, which is SIGINT.
 STOPSIGNAL SIGINT
 ENTRYPOINT ["minibricks"]
-CMD ["serve", "--addr", "0.0.0.0:8080"]
+CMD ["serve", "--addr", "0.0.0.0:8080", "--headless"]

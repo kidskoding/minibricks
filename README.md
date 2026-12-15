@@ -13,7 +13,7 @@ tar -xzf minibricks-*.tar.gz
 ./minibricks serve
 ```
 
-It prints a link. Open it and you're signed in, ready to run a query. Your tables live in your user data directory, so they're still there the next time you start it.
+It opens minibricks in your browser, already signed in, ready to run a query. If no browser opens, as over SSH, open the link it prints. Your tables live in your user data directory, so they're still there the next time you start it.
 
 macOS blocks binaries downloaded in a browser that aren't signed. If it refuses to open minibricks, run `xattr -d com.apple.quarantine minibricks` once.
 
@@ -61,7 +61,7 @@ Everything lives in the warehouse directory: a `minibricks.db` SQLite file with 
 
 ### Server
 
-`minibricks serve` runs the same SQL over HTTP. It listens on `127.0.0.1:8080` unless you pass `--addr`.
+`minibricks serve` runs the same SQL over HTTP. It listens on `127.0.0.1:8080`, or the next free port if something else has 8080, unless you pass `--addr`. Pass `--headless` to keep it from opening a browser.
 
 Each time it starts, it prints a link to the web UI with a token in it. That token works until the server stops. For scripts and other machines, make an API token that lasts, then send it as a bearer token:
 
