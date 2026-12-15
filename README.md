@@ -58,7 +58,7 @@ minibricks sql "SHOW TABLES"
 
 `CREATE DATABASE` makes a catalog. `DROP SCHEMA` only drops an empty schema unless you add `CASCADE`.
 
-Everything lives in the warehouse directory: a `minibricks.db` SQLite file with the names, and one directory per table at `<catalog>/<schema>/<table>`. The warehouse is `minibricks` in your user data directory (`~/.local/share/minibricks` on Linux, `~/Library/Application Support/minibricks` on macOS). Pass `--warehouse` or set `MINIBRICKS_WAREHOUSE` to use another one.
+Everything lives in the warehouse directory: a `minibricks.db` SQLite file with the names, a `minibricks.lock` file that writes take turns on, and one directory per table at `<catalog>/<schema>/<table>`. The warehouse is `minibricks` in your user data directory (`~/.local/share/minibricks` on Linux, `~/Library/Application Support/minibricks` on macOS). Pass `--warehouse` or set `MINIBRICKS_WAREHOUSE` to use another one.
 
 ### Server
 
