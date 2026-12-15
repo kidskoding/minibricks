@@ -681,6 +681,10 @@ kbd {
     --control-lg: 2.75rem;
     --row: 2.75rem;
   }
+
+  .tree-row.preview {
+    min-height: var(--row);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
