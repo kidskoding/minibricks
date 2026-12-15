@@ -1,6 +1,4 @@
-{ pkgs, ... }:
-
-{
+{pkgs, ...}: {
   languages.rust = {
     enable = true;
     toolchainFile = ./rust-toolchain.toml;
@@ -28,6 +26,6 @@
       enable = true;
       settings.denyWarnings = true;
     };
-    nixfmt.enable = true;
+    alejandra.enable = true;
   };
 }
