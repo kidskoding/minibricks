@@ -1,10 +1,10 @@
 // Builds the demo from a running minibricks server: copies the web UI into
-// site/ and records the server's answers to the requests the UI makes into
-// fixtures.json, which worker.js plays back.
+// site/, adds demo.css to label it as a demo, and records the server's answers
+// to the requests the UI makes into fixtures.json, which worker.js plays back.
 //
 // Usage: node demo/build.mjs http://127.0.0.1:8080 <token>
 
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -106,7 +106,7 @@ async function copyUi() {
     const bytes = Buffer.from(await response.arrayBuffer());
     const file = join(site, path === "/" ? "index.html" : path);
     await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, bytes);
+    await writeFile(file, path === "/" ? labelDemo(bytes) : bytes);
     if (/\.(html|js|css)$/.test(file)) {
       for (const [, next] of bytes.toString().matchAll(/["'(](\/[\w./-]+\.(?:css|js|wasm|svg))["')]/g)) {
         if (!seen.has(next)) {
@@ -116,7 +116,16 @@ async function copyUi() {
       }
     }
   }
+  await copyFile(join(here, "demo.css"), join(site, "demo.css"));
   return [...seen];
+}
+
+function labelDemo(page) {
+  const html = page.toString();
+  if (!html.includes("</head>")) {
+    throw new Error("the UI's page has no </head> to add demo.css to");
+  }
+  return Buffer.from(html.replace("</head>", '<link rel="stylesheet" href="/demo.css">\n</head>'));
 }
 
 const files = await copyUi();

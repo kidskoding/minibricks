@@ -5,7 +5,7 @@ Every pull request gets a demo of its web UI, so it can be checked in a browser 
 The SQL engine doesn't run on Cloudflare, so the demo plays back answers a real server gave:
 
 1. `seed.sh` fills a warehouse with the sample tables in `data/` and a few jobs, one of them failing on purpose.
-2. `build.mjs` asks a running server for the UI's files and for its answers to the requests the UI makes, and saves them as `site/` and `fixtures.json`.
+2. `build.mjs` asks a running server for the UI's files and for its answers to the requests the UI makes, and saves them as `site/` and `fixtures.json`. It also adds `demo.css`, which puts a "Demo · sample data" strip along the bottom of the page so nobody takes it for a real server.
 3. `worker.js` serves `site/` and answers the API from `fixtures.json`. Any token signs in, queries outside the recording get an error that says so, and changes to jobs are turned off.
 
 If the UI starts sending a query the recording doesn't have, add it to `build.mjs`. The table tree's query there has to match the UI's.
