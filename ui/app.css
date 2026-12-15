@@ -191,7 +191,9 @@ kbd {
   background: var(--accent-hover);
 }
 
-.button:disabled {
+.button:disabled,
+.tree-row:disabled,
+.example:disabled {
   cursor: progress;
   opacity: 0.6;
 }
@@ -443,7 +445,7 @@ kbd {
   white-space: nowrap;
 }
 
-.tree-row:hover {
+.tree-row:hover:not(:disabled) {
   background: var(--hover);
 }
 
@@ -753,11 +755,11 @@ kbd {
     background-color 150ms var(--ease);
 }
 
-.example:hover {
+.example:hover:not(:disabled) {
   border-color: var(--line-strong);
 }
 
-.example:active {
+.example:active:not(:disabled) {
   background: var(--hover);
 }
 

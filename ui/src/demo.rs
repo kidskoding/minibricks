@@ -42,7 +42,12 @@ pub fn Examples() -> impl IntoView {
             };
             view! {
                 <li>
-                    <button class="example" on:click=pick>
+                    <button
+                        class="example"
+                        type="button"
+                        on:click=pick
+                        disabled=move || state.running.get()
+                    >
                         <span class="example-title">{title}</span>
                         <code class="sql" inner_html=code></code>
                     </button>
