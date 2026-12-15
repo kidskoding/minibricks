@@ -730,6 +730,26 @@ kbd {
   margin: 0;
 }
 
+.first-run {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  max-width: 40rem;
+}
+
+.first-run code {
+  white-space: nowrap;
+}
+
+.first-run-title {
+  color: var(--text);
+  font-weight: 550;
+}
+
+.first-run .button {
+  margin-top: var(--space-2);
+}
+
 .examples {
   display: grid;
   gap: var(--space-2);

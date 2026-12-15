@@ -1,5 +1,6 @@
 target
 demo
+!demo/data
 .git
 .github
 .devenv*
