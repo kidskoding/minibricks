@@ -1,6 +1,6 @@
-name: preview
+name: demo
 
-# Builds the web UI with sample data and uploads it to the minibricks-preview
+# Builds the web UI with sample data and uploads it to the minibricks-demo
 # Worker on Cloudflare. Each pull request gets a version with its own link,
 # posted on the pull request. Pushes to master deploy the main version.
 
@@ -11,7 +11,7 @@ on:
     branches: [master]
 
 concurrency:
-  group: preview-${{ github.event.pull_request.number || github.ref }}
+  group: demo-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -23,7 +23,7 @@ env:
   WRANGLER: npx --yes wrangler@4.173.1
 
 jobs:
-  preview:
+  demo:
     # Pull requests from forks get no secrets.
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
@@ -46,19 +46,19 @@ jobs:
       - name: Record the UI and sample data
         run: |
           export MINIBRICKS_WAREHOUSE="$RUNNER_TEMP/warehouse"
-          preview/seed.sh target/debug/minibricks
-          token=$(target/debug/minibricks token create preview)
+          demo/seed.sh target/debug/minibricks
+          token=$(target/debug/minibricks token create demo)
           target/debug/minibricks serve --addr 127.0.0.1:8080 &
           curl -sf --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/api/health
-          node preview/build.mjs http://127.0.0.1:8080 "$token"
+          node demo/build.mjs http://127.0.0.1:8080 "$token"
       - name: Deploy master
         if: github.event_name == 'push'
-        working-directory: preview
+        working-directory: demo
         run: $WRANGLER deploy
       - name: Upload the pull request's version
         if: github.event_name == 'pull_request'
         id: upload
-        working-directory: preview
+        working-directory: demo
         env:
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
@@ -69,7 +69,7 @@ jobs:
           $WRANGLER versions upload --preview-alias "pr-$PR" --message "PR #$PR at ${SHA::7}"
           url=$(jq -r 'select(.type == "version-upload") | .preview_alias_url // .preview_url // empty' "$WRANGLER_OUTPUT_FILE_PATH" | tail -1)
           if [ -z "$url" ]; then
-            echo "::error::Cloudflare gave no preview link. Turn on Preview URLs for the minibricks-preview Worker and run this again."
+            echo "::error::Cloudflare gave no link. Turn on Preview URLs for the minibricks-demo Worker and run this again."
             exit 1
           fi
           echo "url=$url" >> "$GITHUB_OUTPUT"
@@ -81,13 +81,13 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha }}
           URL: ${{ steps.upload.outputs.url }}
         run: |
-          body="<!-- preview -->
-          **Preview:** $URL
+          body="<!-- demo -->
+          **Demo:** $URL
 
           The web UI at ${SHA::7}, running on sample data. Any token signs in. It answers the queries the UI makes itself, and changes to jobs are turned off."
           echo "$body" >> "$GITHUB_STEP_SUMMARY"
           id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" \
-            --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- preview -->")))][0].id // empty')
+            --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- demo -->")))][0].id // empty')
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
           else

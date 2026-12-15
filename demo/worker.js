@@ -27,7 +27,7 @@ export default {
       }
       return refuse(
         400,
-        "This preview runs on recorded sample data, so it can only answer the queries the UI " +
+        "This demo runs on recorded sample data, so it can only answer the queries the UI " +
           "makes on its own and these examples:\n\n" +
           fixtures.examples.join(";\n\n") +
           "\n\nRun minibricks yourself to query anything.",
@@ -36,9 +36,9 @@ export default {
 
     if (request.method === "GET") {
       const answer = fixtures.get[url.pathname + url.search];
-      return answer ? json(answer) : refuse(404, "the preview has nothing recorded here");
+      return answer ? json(answer) : refuse(404, "the demo has nothing recorded here");
     }
 
-    return refuse(403, "The preview is read-only. Run minibricks yourself to add or change jobs.");
+    return refuse(403, "The demo is read-only. Run minibricks yourself to add or change jobs.");
   },
 };

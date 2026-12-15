@@ -1,8 +1,8 @@
-// Builds the preview from a running minibricks server: copies the web UI into
+// Builds the demo from a running minibricks server: copies the web UI into
 // site/ and records the server's answers to the requests the UI makes into
 // fixtures.json, which worker.js plays back.
 //
-// Usage: node preview/build.mjs http://127.0.0.1:8080 <token>
+// Usage: node demo/build.mjs http://127.0.0.1:8080 <token>
 
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -75,7 +75,7 @@ async function record() {
 }
 
 // Cloudflare serves site/ itself, so the security headers the server puts on
-// the UI go into a _headers file to keep the preview as locked down.
+// the UI go into a _headers file to keep the demo as locked down.
 async function keepHeaders(headers) {
   const names = ["content-security-policy", "x-content-type-options"];
   const lines = names.map((name) => {
