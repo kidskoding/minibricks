@@ -120,6 +120,20 @@ Times are in UTC, like `2026-01-01T02:00:00Z`. Starting a run while the job is a
 
 The last 100 runs of each job are kept. A job's statements run in order and it stops at the first error, which is saved with the run. Rows a `SELECT` returns aren't kept, so a job is for statements that write, like `INSERT`, `CREATE TABLE ... AS` and `COPY ... TO`.
 
+## Docker
+
+The image runs `minibricks serve` and keeps the warehouse in `/data`, so put a volume there:
+
+```sh
+docker build -t minibricks .
+docker run -d --name minibricks -p 8080:8080 -v minibricks:/data minibricks
+docker exec minibricks minibricks token create laptop
+```
+
+Then open http://localhost:8080 and sign in with that token. Every other command works through `docker exec` the same way, like `docker exec minibricks minibricks job list`.
+
+The image is about 65 MB to download. It has no shell, just the binary and the C libraries it links, and it runs as a non-root user.
+
 ## Development
 
 The Rust toolchain is pinned to a nightly in `rust-toolchain.toml`.
