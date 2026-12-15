@@ -1,4 +1,7 @@
-use std::net::SocketAddr;
+use std::env;
+use std::io;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 use axum::extract::{FromRef, Request, State};
@@ -32,14 +35,16 @@ pub async fn serve(
     engine: Engine,
     tokens: Tokens,
     jobs: Jobs,
-    addr: SocketAddr,
-) -> std::io::Result<()> {
-    let listener = TcpListener::bind(addr).await?;
-    let token = tokens.start_session().map_err(std::io::Error::other)?;
-    eprintln!(
-        "minibricks is running. Open this link to sign in:\n\n    {}\n",
-        sign_in_link(listener.local_addr()?, &token)
-    );
+    addr: Option<SocketAddr>,
+    open_browser: bool,
+) -> io::Result<()> {
+    let listener = listen(addr).await?;
+    let token = tokens.start_session().map_err(io::Error::other)?;
+    let link = sign_in_link(listener.local_addr()?, &token);
+    eprintln!("minibricks is running. Open this link to sign in:\n\n    {link}\n");
+    if open_browser {
+        open(&link);
+    }
     let engine = Arc::new(engine);
     let jobs = Arc::new(jobs);
     tokio::spawn(crate::jobs::schedule(engine.clone(), jobs.clone()));
@@ -48,6 +53,44 @@ pub async fn serve(
             tokio::signal::ctrl_c().await.ok();
         })
         .await
+}
+
+/// Listens on `addr`, or without one, on the first free port on localhost
+/// from 8080 up, so a second server or another app on 8080 isn't an error.
+pub async fn listen(addr: Option<SocketAddr>) -> io::Result<TcpListener> {
+    if let Some(addr) = addr {
+        return TcpListener::bind(addr).await;
+    }
+    for port in 8080..8100 {
+        match TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await {
+            Err(e) if e.kind() == io::ErrorKind::AddrInUse => continue,
+            result => return result,
+        }
+    }
+    TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await
+}
+
+/// Opens `link` in the default browser. It's only a convenience, since the
+/// link is printed too, so a failure is ignored.
+fn open(link: &str) {
+    // Without a display, xdg-open would fall back to a browser in the terminal.
+    let display = env::var_os("DISPLAY").is_some() || env::var_os("WAYLAND_DISPLAY").is_some();
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else if display {
+        "xdg-open"
+    } else {
+        return;
+    };
+    let opened = Command::new(opener)
+        .arg(link)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+    if let Ok(mut child) = opened {
+        std::thread::spawn(move || child.wait());
+    }
 }
 
 /// A link to the web UI that signs in with `token`. The token goes in the

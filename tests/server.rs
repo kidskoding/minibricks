@@ -6,7 +6,7 @@ use axum::http::{Request, Response, StatusCode, header};
 use http_body_util::BodyExt;
 use minibricks::engine::Engine;
 use minibricks::jobs::Jobs;
-use minibricks::server::{MAX_ROWS, router, sign_in_link};
+use minibricks::server::{MAX_ROWS, listen, router, sign_in_link};
 use minibricks::tokens::Tokens;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -367,4 +367,14 @@ async fn jobs_need_a_token() {
     let response = app.router.oneshot(request).await.unwrap();
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn without_an_address_it_moves_past_a_taken_port() {
+    let first = listen(None).await.unwrap();
+    let second = listen(None).await.unwrap();
+
+    let ports = [first.local_addr().unwrap(), second.local_addr().unwrap()];
+    assert_ne!(ports[0], ports[1]);
+    assert!(ports.iter().all(|addr| addr.ip().is_loopback()));
 }
