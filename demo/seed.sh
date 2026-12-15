@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fills an empty warehouse with the sample tables and jobs the preview shows.
-# Usage: preview/seed.sh path/to/minibricks
+# Fills an empty warehouse with the sample tables and jobs the demo shows.
+# Usage: demo/seed.sh path/to/minibricks
 set -euo pipefail
 mb=$1
 data=$(cd "$(dirname "$0")/data" && pwd)
@@ -20,7 +20,7 @@ data=$(cd "$(dirname "$0")/data" && pwd)
    FROM sales.orders GROUP BY placed ORDER BY placed"
 "$mb" job run daily-revenue
 
-# fare_usd doesn't exist, so this run fails and the preview shows a failed run.
+# fare_usd doesn't exist, so this run fails and the demo shows a failed run.
 "$mb" job create fares-by-city --schedule "*/30 * * * *" \
   "CREATE OR REPLACE TABLE rides.fares_by_city AS
    SELECT city, avg(fare_usd) AS average_fare FROM rides.trips GROUP BY city"

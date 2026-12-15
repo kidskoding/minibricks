@@ -1,0 +1,20 @@
+/* A strip along the bottom so the demo can't be mistaken for a real server.
+   The body's padding keeps it from covering the app. */
+body {
+  padding-bottom: var(--space-6);
+}
+
+body::after {
+  content: "Demo · sample data";
+  position: fixed;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--space-6);
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+}

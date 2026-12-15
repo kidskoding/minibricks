@@ -23,7 +23,7 @@ CI runs fmt, clippy and tests with warnings as errors, so run all three before p
 - `src/server.rs`: the HTTP API. `src/tokens.rs`: API tokens. `src/jobs.rs`: jobs and the scheduler.
 - `src/ui.rs` and `ui/`: the web UI, compiled into the binary.
 - `tests/`: integration tests, one file per feature.
-- `preview/`: the per-PR preview of the web UI on Cloudflare, with sample data.
+- `demo/`: the per-PR demo of the web UI on Cloudflare, with sample data.
 
 ## Code
 
@@ -53,7 +53,7 @@ On top of those:
 - Type, spacing and color come from the shared tokens in `ui/app.css`. Color stays restrained and carries meaning.
 - No gradients, emoji, glass, card grids, eyebrow labels or filler copy.
 - Every view handles loading, empty, error and disabled states, and works from the keyboard.
-- Before merging a UI change, open the preview link the preview workflow posts on the PR (see `preview/README.md`), look at it at desktop and phone widths, and put the screenshots in the PR.
+- Before merging a UI change, open the demo link the demo workflow posts on the PR (see `demo/README.md`), look at it at desktop and phone widths, and put the screenshots in the PR.
 
 ## Pull requests
 
