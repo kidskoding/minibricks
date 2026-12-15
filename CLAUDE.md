@@ -10,18 +10,19 @@ Tools come from devenv (`devenv shell`). The Rust nightly is pinned in `rust-too
 cargo build
 cargo test --locked
 cargo clippy --all-targets --locked -- -D warnings
+cargo clippy -p minibricks-ui --target wasm32-unknown-unknown --locked -- -D warnings
 cargo fmt
 cargo run -- serve
 ```
 
-CI runs fmt, clippy and tests with warnings as errors, so run all three before pushing.
+CI runs fmt, both clippy commands and tests with warnings as errors, so run them all before pushing.
 
 ## Layout
 
 - `src/main.rs`: the CLI (`sql`, `serve`, `token`, `job`).
 - `src/engine.rs`: DataFusion and Delta Lake. `src/catalog.rs`: catalogs, schemas and tables in SQLite.
 - `src/server.rs`: the HTTP API. `src/tokens.rs`: API tokens. `src/jobs.rs`: jobs and the scheduler.
-- `src/ui.rs` and `ui/`: the web UI, compiled into the binary.
+- `ui/`: the web UI, a Leptos app. `build.rs` compiles it to WebAssembly and `src/ui.rs` serves it from inside the binary.
 - `tests/`: integration tests, one file per feature.
 - `demo/`: the per-PR demo of the web UI on Cloudflare, with sample data.
 

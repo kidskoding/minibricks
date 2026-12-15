@@ -174,7 +174,9 @@ async fn the_web_ui_loads_without_a_token() {
 
     for (path, content_type) in [
         ("/", "text/html"),
-        ("/app.js", "text/javascript"),
+        ("/main.js", "text/javascript"),
+        ("/ui.js", "text/javascript"),
+        ("/ui_bg.wasm", "application/wasm"),
         ("/app.css", "text/css"),
         ("/favicon.svg", "image/svg+xml"),
     ] {
