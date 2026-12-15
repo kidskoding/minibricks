@@ -1,5 +1,7 @@
 mod common;
 
+use std::fs;
+
 use common::{error, minibricks, rows};
 
 #[test]
@@ -77,6 +79,47 @@ fn a_table_made_from_a_query_takes_nulls() {
         "CREATE TABLE strict (id BIGINT NOT NULL); INSERT INTO strict VALUES (NULL)",
     );
     assert!(!out.status.success());
+}
+
+#[test]
+fn creates_a_table_from_a_csv_with_whole_second_times() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("trips.csv");
+    fs::write(&path, "id,started_at\n1,2026-12-01 07:01:00\n").unwrap();
+
+    let query = format!(
+        "CREATE TABLE trips AS SELECT * FROM '{}';
+         SELECT id, started_at, arrow_typeof(started_at) AS type FROM trips",
+        path.display()
+    );
+    let out = minibricks(&dir.path().join("warehouse"), &query);
+    assert_eq!(
+        rows(&out),
+        [
+            "| id | started_at          | type          |",
+            "| 1  | 2026-12-01T07:01:00 | Timestamp(µs) |"
+        ]
+    );
+}
+
+#[test]
+fn keeps_unsigned_values_that_overflow_signed_types() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let out = minibricks(
+        dir.path(),
+        "CREATE TABLE t AS SELECT
+           arrow_cast(4000000000, 'UInt32') AS u32,
+           arrow_cast(18446744073709551615, 'UInt64') AS u64;
+         SELECT * FROM t",
+    );
+    assert_eq!(
+        rows(&out),
+        [
+            "| u32        | u64                  |",
+            "| 4000000000 | 18446744073709551615 |"
+        ]
+    );
 }
 
 #[test]

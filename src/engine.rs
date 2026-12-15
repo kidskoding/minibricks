@@ -1,14 +1,14 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use datafusion::arrow::datatypes::{Schema, SchemaRef};
+use datafusion::arrow::datatypes::{DataType, Schema, SchemaRef, TimeUnit};
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::common::{Result, SchemaReference, TableReference, not_impl_err, plan_err};
 use datafusion::dataframe::DataFrameWriteOptions;
 use datafusion::execution::SessionStateBuilder;
 use datafusion::logical_expr::{
     CreateCatalog, CreateCatalogSchema, CreateMemoryTable, DdlStatement, DropCatalogSchema,
-    DropTable, LogicalPlan,
+    DropTable, Expr, LogicalPlan, LogicalPlanBuilder, cast,
 };
 use datafusion::prelude::{DataFrame, SessionConfig, SessionContext};
 use datafusion::sql::parser::DFParser;
@@ -142,6 +142,7 @@ impl Engine {
             input.as_ref(),
             LogicalPlan::EmptyRelation(empty) if !empty.produce_one_row
         );
+        let input = fit_delta(input.as_ref().clone())?;
         let columns = input.schema().as_arrow();
         if has_rows {
             // Like Databricks, a table made from a query takes nulls in every
@@ -156,7 +157,7 @@ impl Engine {
         }
 
         if has_rows {
-            DataFrame::new(self.ctx.state(), input.as_ref().clone())
+            DataFrame::new(self.ctx.state(), input)
                 .write_table(&name.to_string(), DataFrameWriteOptions::new())
                 .await?;
         }
@@ -225,4 +226,41 @@ fn nullable(schema: &Schema) -> Schema {
             .map(|field| field.as_ref().clone().with_nullable(true))
             .collect::<Vec<_>>(),
     )
+}
+
+/// Casts the columns Delta Lake has no type for into ones it has. CSV files
+/// give whole-second timestamps, and Parquet files can hold unsigned integers.
+fn fit_delta(plan: LogicalPlan) -> Result<LogicalPlan> {
+    let schema = Arc::clone(plan.schema());
+    let fitted: Vec<_> = schema
+        .fields()
+        .iter()
+        .map(|f| delta_type(f.data_type()))
+        .collect();
+    if fitted.iter().all(Option::is_none) {
+        return Ok(plan);
+    }
+    let columns = schema
+        .columns()
+        .into_iter()
+        .zip(schema.fields())
+        .zip(fitted)
+        .map(|((column, field), fitted)| match fitted {
+            Some(to) => cast(Expr::Column(column), to).alias(field.name()),
+            None => Expr::Column(column),
+        });
+    LogicalPlanBuilder::from(plan).project(columns)?.build()
+}
+
+fn delta_type(data_type: &DataType) -> Option<DataType> {
+    Some(match data_type {
+        DataType::Timestamp(TimeUnit::Second, tz) => {
+            DataType::Timestamp(TimeUnit::Microsecond, tz.clone())
+        }
+        DataType::UInt8 => DataType::Int16,
+        DataType::UInt16 => DataType::Int32,
+        DataType::UInt32 => DataType::Int64,
+        DataType::UInt64 => DataType::Decimal128(20, 0),
+        _ => return None,
+    })
 }
