@@ -1,11 +1,12 @@
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use datafusion::arrow::util::pretty::pretty_format_batches_with_schema;
 use datafusion::common::{Result, plan_err};
 use minibricks::engine::Engine;
+use minibricks::tokens::Tokens;
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -35,18 +36,29 @@ enum Command {
         #[arg(long, default_value = "127.0.0.1:8080")]
         addr: SocketAddr,
     },
+    /// Manage the tokens that sign in to the HTTP API
+    #[command(subcommand)]
+    Token(TokenCommand),
+}
+
+#[derive(Subcommand)]
+enum TokenCommand {
+    /// Make a token and print it. It's shown only once.
+    Create {
+        /// A name to tell the token apart, like the machine that uses it
+        name: String,
+    },
+    /// List tokens and when each was last used
+    List,
+    /// Delete a token so it stops working
+    Revoke { name: String },
 }
 
 #[tokio::main]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
-    let result = match open(cli.warehouse) {
-        Ok(engine) => match cli.command {
-            Command::Sql { query } => sql(&engine, &query).await,
-            Command::Serve { addr } => minibricks::server::serve(engine, addr)
-                .await
-                .map_err(Into::into),
-        },
+    let result = match warehouse(cli.warehouse) {
+        Ok(warehouse) => run(cli.command, &warehouse).await,
         Err(e) => Err(e),
     };
 
@@ -59,11 +71,52 @@ async fn main() -> ExitCode {
     }
 }
 
-fn open(warehouse: Option<PathBuf>) -> Result<Engine> {
+async fn run(command: Command, warehouse: &Path) -> Result<()> {
+    match command {
+        Command::Sql { query } => sql(&Engine::open(warehouse)?, &query).await,
+        Command::Serve { addr } => {
+            let engine = Engine::open(warehouse)?;
+            let tokens = Tokens::open(warehouse)?;
+            Ok(minibricks::server::serve(engine, tokens, addr).await?)
+        }
+        Command::Token(command) => token(&Tokens::open(warehouse)?, command),
+    }
+}
+
+fn warehouse(warehouse: Option<PathBuf>) -> Result<PathBuf> {
     match warehouse.or_else(|| Some(dirs::data_dir()?.join("minibricks"))) {
-        Some(path) => Engine::open(path),
+        Some(path) => Ok(path),
         None => plan_err!("couldn't find a data directory. Pass --warehouse."),
     }
+}
+
+fn token(tokens: &Tokens, command: TokenCommand) -> Result<()> {
+    match command {
+        TokenCommand::Create { name } => {
+            let token = tokens.create(&name)?;
+            // The token goes to stdout on its own so scripts can capture it.
+            println!("{token}");
+            eprintln!("Save this token now. minibricks keeps only a hash of it.");
+        }
+        TokenCommand::List => {
+            for token in tokens.list()? {
+                let used = match token.last_used_at {
+                    Some(at) => format!("{at} UTC"),
+                    None => "never".into(),
+                };
+                println!(
+                    "{}\tcreated {} UTC\tlast used {used}",
+                    token.name, token.created_at
+                );
+            }
+        }
+        TokenCommand::Revoke { name } => {
+            if !tokens.revoke(&name)? {
+                return plan_err!("there's no token named '{name}'");
+            }
+        }
+    }
+    Ok(())
 }
 
 async fn sql(engine: &Engine, query: &str) -> Result<()> {

@@ -1,8 +1,9 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use axum::extract::State;
-use axum::http::StatusCode;
+use axum::extract::{Request, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -17,29 +18,58 @@ use serde_json::{Map, Value};
 use tokio::net::TcpListener;
 
 use crate::engine::{Engine, Output};
+use crate::tokens::Tokens;
 
 /// The most rows one query sends back. The UI shows a sample, not a whole
 /// table, and this keeps a stray `SELECT *` from filling the server's memory.
 pub const MAX_ROWS: usize = 10_000;
 
-pub async fn serve(engine: Engine, addr: SocketAddr) -> std::io::Result<()> {
+pub async fn serve(engine: Engine, tokens: Tokens, addr: SocketAddr) -> std::io::Result<()> {
     let listener = TcpListener::bind(addr).await?;
     eprintln!(
         "minibricks is listening on http://{}",
         listener.local_addr()?
     );
-    axum::serve(listener, router(Arc::new(engine)))
+    if tokens.is_empty().unwrap_or(false) {
+        eprintln!("There are no API tokens yet. Make one with `minibricks token create <name>`.");
+    }
+    axum::serve(listener, router(Arc::new(engine), Arc::new(tokens)))
         .with_graceful_shutdown(async {
             tokio::signal::ctrl_c().await.ok();
         })
         .await
 }
 
-pub fn router(engine: Arc<Engine>) -> Router {
+/// Every route but `/api/health` needs a token in an
+/// `Authorization: Bearer` header.
+pub fn router(engine: Arc<Engine>, tokens: Arc<Tokens>) -> Router {
     Router::new()
-        .route("/api/health", get(|| async { "ok" }))
         .route("/api/sql", post(sql))
+        .route_layer(middleware::from_fn_with_state(tokens, require_token))
+        .route("/api/health", get(|| async { "ok" }))
         .with_state(engine)
+}
+
+async fn require_token(
+    State(tokens): State<Arc<Tokens>>,
+    request: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    let Some(token) = bearer_token(request.headers()) else {
+        return Err(ApiError::unauthorized(
+            "send a token in an `Authorization: Bearer` header",
+        ));
+    };
+    if !tokens.verify(token)? {
+        return Err(ApiError::unauthorized("that token isn't valid"));
+    }
+    Ok(next.run(request).await)
+}
+
+fn bearer_token(headers: &HeaderMap) -> Option<&str> {
+    let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
+    let (scheme, token) = value.split_once(' ')?;
+    scheme.eq_ignore_ascii_case("bearer").then(|| token.trim())
 }
 
 #[derive(Deserialize)]
@@ -145,10 +175,25 @@ struct ApiError {
     message: String,
 }
 
+impl ApiError {
+    fn unauthorized(message: &str) -> Self {
+        Self {
+            status: StatusCode::UNAUTHORIZED,
+            message: message.to_owned(),
+        }
+    }
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let body = Json(serde_json::json!({ "error": self.message }));
-        (self.status, body).into_response()
+        let mut response = (self.status, body).into_response();
+        if self.status == StatusCode::UNAUTHORIZED {
+            response
+                .headers_mut()
+                .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        }
+        response
     }
 }
 
