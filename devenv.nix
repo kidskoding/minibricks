@@ -28,5 +28,6 @@
       settings.denyWarnings = true;
     };
     rustfmt.enable = true;
+    shellcheck.enable = true;
   };
 }

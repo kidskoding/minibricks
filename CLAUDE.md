@@ -13,10 +13,11 @@ cargo test -p minibricks-ui --locked
 cargo clippy --all-targets --locked -- -D warnings
 cargo clippy -p minibricks-ui --target wasm32-unknown-unknown --locked -- -D warnings
 cargo fmt
+shellcheck install.sh demo/seed.sh
 cargo run -- serve
 ```
 
-CI runs fmt, both clippy commands and both test commands with warnings as errors, so run them all before pushing.
+CI runs fmt, shellcheck, both clippy commands and both test commands with warnings as errors, so run them all before pushing.
 
 ## Layout
 

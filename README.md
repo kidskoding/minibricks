@@ -6,16 +6,16 @@ minibricks is one Rust binary. It stores tables in Delta Lake format, runs SQL o
 
 ## Quickstart
 
-Download the archive for your machine from the [releases page](https://github.com/kidskoding/minibricks/releases). There are builds for Linux on x86_64 and arm64, and for macOS on Apple silicon. The Linux builds need glibc 2.28 or newer, which covers Debian 10, Ubuntu 20.04, RHEL 8 and anything later.
-
 ```sh
-tar -xzf minibricks-*.tar.gz
-./minibricks serve
+curl -fsSL https://raw.githubusercontent.com/kidskoding/minibricks/master/install.sh | sh
+minibricks serve
 ```
 
 It opens minibricks in your browser, already signed in, ready to run a query. If no browser opens, as over SSH, open the link it prints. Your tables live in your user data directory, so they're still there the next time you start it.
 
-macOS blocks binaries downloaded in a browser that aren't signed. If it refuses to open minibricks, run `xattr -d com.apple.quarantine minibricks` once.
+The script installs the latest release to `~/.local/bin`, or to `MINIBRICKS_INSTALL_DIR` if you set it, after checking its SHA-256 checksum. If that directory isn't on your `PATH`, which is common on macOS, `minibricks` won't be found as a command. The script tells you so and prints the full path to run instead. There are builds for Linux on x86_64 and arm64, and for macOS on Apple silicon. The Linux builds need glibc 2.28 or newer, which covers Debian 10, Ubuntu 20.04, RHEL 8 and anything later.
+
+To install by hand, download the archive for your machine from the [releases page](https://github.com/kidskoding/minibricks/releases) and unpack it with `tar -xzf`. macOS blocks unsigned binaries downloaded in a browser, so if it refuses to open minibricks, run `xattr -d com.apple.quarantine minibricks` once.
 
 You can also run it with [Docker](#docker), or build it yourself (see [Development](#development)).
 
@@ -160,7 +160,7 @@ With [devenv](https://devenv.sh), run:
 devenv shell
 ```
 
-That gives you the pinned nightly with rust-analyzer, the cargo tools listed in `devenv.nix`, and git hooks that run rustfmt, clippy and alejandra before each commit.
+That gives you the pinned nightly with rust-analyzer, the cargo tools listed in `devenv.nix`, and git hooks that run rustfmt, clippy, alejandra and shellcheck before each commit.
 
 Without devenv, rustup reads `rust-toolchain.toml` and installs the same nightly the first time you run cargo:
 
