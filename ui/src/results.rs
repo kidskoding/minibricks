@@ -5,6 +5,7 @@ use serde_json::Value;
 use crate::api::ResultSet;
 use crate::app::{Output, State};
 use crate::editor::is_mac;
+use crate::types;
 
 /// Formats a count like "1,204 rows".
 fn count(n: usize, word: &str) -> String {
@@ -22,15 +23,6 @@ fn count(n: usize, word: &str) -> String {
 
 fn seconds(seconds: f64) -> String {
     format!("{seconds:.2} s")
-}
-
-fn is_numeric(data_type: &str) -> bool {
-    let unsigned = data_type.strip_prefix('U').unwrap_or(data_type);
-    let sized = |prefix: &str, name: &str| {
-        name.strip_prefix(prefix)
-            .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
-    };
-    sized("Int", unsigned) || sized("Float", data_type) || data_type.starts_with("Decimal")
 }
 
 #[component]
@@ -138,21 +130,46 @@ pub fn Results() -> impl IntoView {
     }
 }
 
+/// How a column's values are shown.
+#[derive(Clone, Copy)]
+enum Format {
+    Text,
+    Number,
+    /// Floats share one number of decimals so they line up.
+    Float(usize),
+    Timestamp,
+}
+
+fn format(set: &ResultSet, index: usize) -> Format {
+    let data_type = &set.columns[index].data_type;
+    if types::is_float(data_type) {
+        let values = set.rows.iter().filter_map(|row| match row.get(index) {
+            Some(Value::Number(n)) => Some(n.to_string()),
+            _ => None,
+        });
+        Format::Float(types::decimals(values))
+    } else if types::is_numeric(data_type) {
+        Format::Number
+    } else if types::is_timestamp(data_type) {
+        Format::Timestamp
+    } else {
+        Format::Text
+    }
+}
+
 fn grid(set: &ResultSet) -> impl IntoView + use<> {
-    let numeric: Vec<bool> = set
-        .columns
-        .iter()
-        .map(|c| is_numeric(&c.data_type))
-        .collect();
+    let formats: Vec<Format> = (0..set.columns.len()).map(|i| format(set, i)).collect();
     let head = set
         .columns
         .iter()
-        .zip(&numeric)
-        .map(|(column, &number)| {
+        .zip(&formats)
+        .map(|(column, format)| {
             view! {
-                <th scope="col" class:number=number>
-                    {column.name.clone()}
-                    <span class="type">{column.data_type.clone()}</span>
+                <th scope="col" class:number=is_number(*format)>
+                    <span class="name">{column.name.clone()}</span>
+                    <span class="type" title=column.data_type.clone()>
+                        {types::sql_name(&column.data_type)}
+                    </span>
                 </th>
             }
         })
@@ -163,8 +180,8 @@ fn grid(set: &ResultSet) -> impl IntoView + use<> {
         .map(|row| {
             let cells = row
                 .iter()
-                .zip(&numeric)
-                .map(|(value, &number)| cell(value, number))
+                .zip(&formats)
+                .map(|(value, &format)| cell(value, format))
                 .collect_view();
             view! { <tr>{cells}</tr> }
         })
@@ -180,12 +197,19 @@ fn grid(set: &ResultSet) -> impl IntoView + use<> {
     }
 }
 
-fn cell(value: &Value, number: bool) -> AnyView {
-    let text = match value {
-        Value::Null => return view! { <td class="null">"null"</td> }.into_any(),
-        Value::String(text) => text.clone(),
-        value => value.to_string(),
+fn is_number(format: Format) -> bool {
+    matches!(format, Format::Number | Format::Float(_))
+}
+
+fn cell(value: &Value, format: Format) -> AnyView {
+    let text = match (value, format) {
+        (Value::Null, _) => return view! { <td class="null">"null"</td> }.into_any(),
+        (Value::Number(n), Format::Float(decimals)) => types::pad(&n.to_string(), decimals),
+        // 2026-12-01T07:01:00 reads more easily with a space.
+        (Value::String(text), Format::Timestamp) => text.replacen('T', " ", 1),
+        (Value::String(text), _) => text.clone(),
+        (value, _) => value.to_string(),
     };
     let title = (text.chars().count() > 40).then(|| text.clone());
-    view! { <td class:number=number title=title>{text}</td> }.into_any()
+    view! { <td class:number=is_number(format) title=title>{text}</td> }.into_any()
 }
