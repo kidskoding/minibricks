@@ -87,13 +87,35 @@ impl Status {
 #[derive(Debug)]
 pub struct Jobs {
     db: Mutex<Connection>,
+    /// Jobs with a run in progress in this process.
+    running: Mutex<HashSet<String>>,
+}
+
+/// A job that's been claimed to run. There's at most one claim per job at a
+/// time, and dropping it frees the job to run again.
+#[derive(Debug)]
+pub struct Claim {
+    jobs: Arc<Jobs>,
+    job: Job,
 }
 
 impl Jobs {
     pub fn open(root: &Path) -> Result<Self> {
         let db = db::open(root)?;
         db.execute_batch(MIGRATION).map_err(db_err)?;
-        Ok(Self { db: Mutex::new(db) })
+        Ok(Self {
+            db: Mutex::new(db),
+            running: Mutex::default(),
+        })
+    }
+
+    /// Claims the job to run, or returns None if it's already running.
+    pub fn claim(self: &Arc<Self>, job: Job) -> Option<Claim> {
+        let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        running.insert(job.name.clone()).then(|| Claim {
+            jobs: self.clone(),
+            job,
+        })
     }
 
     /// Adds a job. The schedule is a five-field cron expression in UTC, and
@@ -170,16 +192,19 @@ impl Jobs {
             )
             .map_err(db_err)?;
         statement
-            .query_map(params![name, limit as i64], |row| {
-                Ok(Run {
-                    id: row.get(0)?,
-                    status: Status::parse(&row.get::<_, String>(1)?),
-                    error: row.get(2)?,
-                    started_at: row.get(3)?,
-                    finished_at: row.get(4)?,
-                })
-            })
+            .query_map(params![name, limit as i64], run)
             .and_then(|rows| rows.collect())
+            .map_err(db_err)
+    }
+
+    pub fn get_run(&self, id: i64) -> Result<Option<Run>> {
+        self.db()?
+            .query_row(
+                "SELECT id, status, error, started_at, finished_at FROM job_runs WHERE id = ?1",
+                [id],
+                run,
+            )
+            .optional()
             .map_err(db_err)
     }
 
@@ -237,6 +262,19 @@ impl Jobs {
     }
 }
 
+impl Job {
+    /// When the job next runs after `after`, or None if it's paused.
+    pub fn next_run(&self, after: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        if self.paused {
+            return None;
+        }
+        parse_schedule(&self.schedule)
+            .ok()?
+            .find_next_occurrence(&after, false)
+            .ok()
+    }
+}
+
 fn job(row: &Row) -> rusqlite::Result<Job> {
     Ok(Job {
         name: row.get(0)?,
@@ -244,6 +282,16 @@ fn job(row: &Row) -> rusqlite::Result<Job> {
         sql: row.get(2)?,
         paused: row.get(3)?,
         created_at: row.get(4)?,
+    })
+}
+
+fn run(row: &Row) -> rusqlite::Result<Run> {
+    Ok(Run {
+        id: row.get(0)?,
+        status: Status::parse(&row.get::<_, String>(1)?),
+        error: row.get(2)?,
+        started_at: row.get(3)?,
+        finished_at: row.get(4)?,
     })
 }
 
@@ -259,16 +307,42 @@ fn parse_schedule(schedule: &str) -> Result<Cron> {
         .map_err(|e| DataFusionError::Plan(format!("'{schedule}' isn't a cron schedule: {e}")))
 }
 
-/// Runs a job now and records the run. A failed run is recorded too, and its
-/// error is returned.
-pub async fn run(engine: &Engine, jobs: &Jobs, job: &Job) -> Result<()> {
-    let id = jobs.start_run(&job.name)?;
-    // A job keeps no rows, so each query stops at its first batch. Writes
-    // like INSERT only send their batch once they're done.
-    let result = engine.run(&job.sql, Some(0)).await;
-    let error = result.as_ref().err().map(ToString::to_string);
-    jobs.finish_run(id, error.as_deref())?;
-    result.map(|_| ())
+impl Claim {
+    /// Runs the job and records the run. A failed run is recorded too, and
+    /// its error is returned.
+    pub async fn run(self, engine: &Engine) -> Result<()> {
+        let id = self.jobs.start_run(&self.job.name)?;
+        self.finish(id, engine).await
+    }
+
+    /// Starts the run in the background and returns its id once it's
+    /// recorded.
+    pub fn spawn(self, engine: Arc<Engine>) -> Result<i64> {
+        let id = self.jobs.start_run(&self.job.name)?;
+        tokio::spawn(async move {
+            let name = self.job.name.clone();
+            if let Err(e) = self.finish(id, &engine).await {
+                eprintln!("job '{name}' failed: {e}");
+            }
+        });
+        Ok(id)
+    }
+
+    async fn finish(self, id: i64, engine: &Engine) -> Result<()> {
+        // A job keeps no rows, so each query stops at its first batch. Writes
+        // like INSERT only send their batch once they're done.
+        let result = engine.run(&self.job.sql, Some(0)).await;
+        let error = result.as_ref().err().map(ToString::to_string);
+        self.jobs.finish_run(id, error.as_deref())?;
+        result.map(|_| ())
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        let mut running = self.jobs.running.lock().unwrap_or_else(|e| e.into_inner());
+        running.remove(&self.job.name);
+    }
 }
 
 /// Runs jobs on their schedules until the process stops. Runs that were due
@@ -277,7 +351,6 @@ pub async fn schedule(engine: Arc<Engine>, jobs: Arc<Jobs>) {
     if let Err(e) = jobs.fail_unfinished_runs() {
         eprintln!("couldn't tidy up job runs: {e}");
     }
-    let running = Arc::new(Mutex::new(HashSet::new()));
     let mut since = Utc::now();
     loop {
         let now = Utc::now();
@@ -289,7 +362,7 @@ pub async fn schedule(engine: Arc<Engine>, jobs: Arc<Jobs>) {
                         continue;
                     };
                     if due(&cron, since, now) {
-                        start(&engine, &jobs, &running, job);
+                        start(&engine, &jobs, job);
                     }
                     if let Ok(next) = cron.find_next_occurrence(&now, false) {
                         wake = wake.min(next);
@@ -313,18 +386,14 @@ fn due(cron: &Cron, since: DateTime<Utc>, now: DateTime<Utc>) -> bool {
         .is_ok_and(|next| next <= now)
 }
 
-fn start(engine: &Arc<Engine>, jobs: &Arc<Jobs>, running: &Arc<Mutex<HashSet<String>>>, job: Job) {
+fn start(engine: &Arc<Engine>, jobs: &Arc<Jobs>, job: Job) {
     // A run that's still going when the job comes due again is left alone.
-    if !running.lock().unwrap().insert(job.name.clone()) {
-        return;
-    }
-    let (engine, jobs, running) = (engine.clone(), jobs.clone(), running.clone());
-    tokio::spawn(async move {
-        if let Err(e) = run(&engine, &jobs, &job).await {
-            eprintln!("job '{}' failed: {e}", job.name);
+    if let Some(claim) = jobs.claim(job) {
+        let name = claim.job.name.clone();
+        if let Err(e) = claim.spawn(engine.clone()) {
+            eprintln!("couldn't start job '{name}': {e}");
         }
-        running.lock().unwrap().remove(&job.name);
-    });
+    }
 }
 
 #[cfg(test)]
@@ -393,6 +462,19 @@ mod tests {
         let runs = jobs.runs("often", 1000).unwrap();
         assert_eq!(runs.len(), KEPT_RUNS as usize);
         assert_eq!(runs[0].id, last);
+    }
+
+    #[test]
+    fn a_job_is_claimed_once_at_a_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let jobs = Arc::new(Jobs::open(dir.path()).unwrap());
+        jobs.create("nightly", "0 2 * * *", "SELECT 1").unwrap();
+        let job = jobs.get("nightly").unwrap().unwrap();
+
+        let claim = jobs.claim(job.clone()).unwrap();
+        assert!(jobs.claim(job.clone()).is_none());
+        drop(claim);
+        assert!(jobs.claim(job).is_some());
     }
 
     #[test]

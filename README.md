@@ -102,6 +102,20 @@ minibricks job pause daily-sales  # and resume
 minibricks job delete daily-sales
 ```
 
+The same things work over HTTP with a token:
+
+| Request | Does |
+| --- | --- |
+| `GET /api/jobs` | Lists jobs with their next run time and last run |
+| `POST /api/jobs` | Adds a job from `{"name", "schedule", "sql"}` |
+| `GET /api/jobs/{name}` | Shows one job |
+| `PATCH /api/jobs/{name}` | Pauses or resumes it with `{"paused": true}` or `false` |
+| `DELETE /api/jobs/{name}` | Deletes it and its runs |
+| `GET /api/jobs/{name}/runs` | Lists recent runs, newest first. `?limit=` goes up to 100 |
+| `POST /api/jobs/{name}/runs` | Starts a run now and answers `202` with the run while it's still `running` |
+
+Times are in UTC, like `2026-01-01T02:00:00Z`. Starting a run while the job is already running in the server answers `409`.
+
 The last 100 runs of each job are kept. A job's statements run in order and it stops at the first error, which is saved with the run. Rows a `SELECT` returns aren't kept, so a job is for statements that write, like `INSERT`, `CREATE TABLE ... AS` and `COPY ... TO`.
 
 ## Development

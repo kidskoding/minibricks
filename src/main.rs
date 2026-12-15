@@ -1,12 +1,13 @@
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
 use datafusion::arrow::util::pretty::pretty_format_batches_with_schema;
 use datafusion::common::{Result, plan_err};
 use minibricks::engine::Engine;
-use minibricks::jobs::{self, Jobs};
+use minibricks::jobs::Jobs;
 use minibricks::tokens::Tokens;
 
 #[derive(Parser)]
@@ -156,7 +157,7 @@ fn token(tokens: &Tokens, command: TokenCommand) -> Result<()> {
 }
 
 async fn job(warehouse: &Path, command: JobCommand) -> Result<()> {
-    let jobs = Jobs::open(warehouse)?;
+    let jobs = Arc::new(Jobs::open(warehouse)?);
     match command {
         JobCommand::Create {
             name,
@@ -187,10 +188,15 @@ async fn job(warehouse: &Path, command: JobCommand) -> Result<()> {
                 );
             }
         }
-        JobCommand::Run { name } => match jobs.get(&name)? {
-            Some(job) => jobs::run(&Engine::open(warehouse)?, &jobs, &job).await?,
-            None => return no_job(&name),
-        },
+        JobCommand::Run { name } => {
+            let Some(job) = jobs.get(&name)? else {
+                return no_job(&name);
+            };
+            // Nothing else in this process runs jobs, so the claim succeeds.
+            if let Some(claim) = jobs.claim(job) {
+                claim.run(&Engine::open(warehouse)?).await?;
+            }
+        }
         JobCommand::Pause { name } => {
             if !jobs.set_paused(&name, true)? {
                 return no_job(&name);
