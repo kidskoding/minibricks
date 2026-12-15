@@ -135,7 +135,6 @@ impl Engine {
                 return plan_err!("table '{name}' already exists");
             }
         }
-        let previous = self.store.version(catalog, schema, table).await?;
         let mode = if or_replace {
             SaveMode::Overwrite
         } else {
@@ -166,7 +165,7 @@ impl Engine {
             if let Err(e) = written {
                 return match self
                     .store
-                    .undo_create(catalog, schema, table, previous, created)
+                    .undo_create(catalog, schema, table, created)
                     .await
                 {
                     Ok(()) => Err(e),

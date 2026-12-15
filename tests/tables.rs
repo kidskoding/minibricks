@@ -169,7 +169,6 @@ async fn taking_back_a_create_leaves_a_later_change_alone() {
     let dir = tempfile::tempdir().unwrap();
     rows(&minibricks(dir.path(), "CREATE TABLE t AS SELECT 1 AS x"));
     let store = Store::open(dir.path()).unwrap();
-    let previous = store.version("main", "default", "t").await.unwrap();
     let columns = Schema::new(vec![Field::new("x", DataType::Int64, true)]);
     let created = store
         .create_table("main", "default", "t", &columns, SaveMode::Overwrite)
@@ -178,7 +177,7 @@ async fn taking_back_a_create_leaves_a_later_change_alone() {
 
     rows(&minibricks(dir.path(), "INSERT INTO t VALUES (5)"));
     let undo = store
-        .undo_create("main", "default", "t", previous, created)
+        .undo_create("main", "default", "t", created)
         .await
         .unwrap_err();
     assert!(undo.to_string().contains("changed in the meantime"));

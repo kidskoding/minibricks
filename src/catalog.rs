@@ -192,29 +192,15 @@ impl Store {
         Ok(created.version())
     }
 
-    /// The table's current Delta version, or None if there's no such table.
-    pub async fn version(
-        &self,
-        catalog: &str,
-        schema: &str,
-        table: &str,
-    ) -> Result<Option<Version>> {
-        if !self.table_exists(catalog, schema, table)? {
-            return Ok(None);
-        }
-        Ok(self.delta_table(catalog, schema, table).await?.version())
-    }
-
-    /// Takes back a `create_table` whose rows failed to write. A new table is
-    /// dropped, and a replaced one goes back to its `previous` version. If
-    /// anyone has changed the table since `created`, it's left alone so their
-    /// change isn't lost.
+    /// Takes back a `create_table` whose rows failed to write, given the
+    /// version it `created`. A new table is dropped, and a replaced one goes
+    /// back to the version just before. If anyone has changed the table since,
+    /// it's left alone so their change isn't lost.
     pub async fn undo_create(
         &self,
         catalog: &str,
         schema: &str,
         table: &str,
-        previous: Option<Version>,
         created: Option<Version>,
     ) -> Result<()> {
         let current = self.delta_table(catalog, schema, table).await?;
@@ -223,12 +209,15 @@ impl Store {
                 "'{catalog}.{schema}.{table}' changed in the meantime, so it was left as is"
             );
         }
-        match previous {
-            None => {
+        match created {
+            Some(0) | None => {
                 self.drop_table(catalog, schema, table)?;
             }
             Some(version) => {
-                current.restore().with_version_to_restore(version).await?;
+                current
+                    .restore()
+                    .with_version_to_restore(version - 1)
+                    .await?;
             }
         }
         Ok(())
