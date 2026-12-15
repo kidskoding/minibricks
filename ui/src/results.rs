@@ -4,7 +4,6 @@ use serde_json::Value;
 
 use crate::api::ResultSet;
 use crate::app::{Output, State};
-use crate::editor::is_mac;
 use crate::types;
 
 /// Formats a count like "1,204 rows".
@@ -89,15 +88,10 @@ pub fn Results() -> impl IntoView {
 
     let content = move || {
         state.output.with(|output| match output {
-            Output::Empty => {
-                let key = if is_mac() { "⌘ Enter" } else { "Ctrl Enter" };
-                view! {
-                    <p class="empty">
-                        {format!("Write a query and press {key} to run it, or preview a table from the list.")}
-                    </p>
-                }
-                .into_any()
+            Output::Empty => view! {
+                <p class="empty">"Run a query to see its results here, or preview a table from the list."</p>
             }
+            .into_any(),
             Output::Nothing { statements, .. } => {
                 let done = match statements {
                     1 => "Done.".to_owned(),

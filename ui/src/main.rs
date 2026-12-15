@@ -6,6 +6,7 @@ mod icon;
 mod jobs;
 mod results;
 mod sign_in;
+mod sql;
 mod storage;
 mod tree;
 mod types;
