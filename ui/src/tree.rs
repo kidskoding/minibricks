@@ -277,7 +277,12 @@ fn TableNode(catalog: String, schema: String, table: String, opened: Opened) -> 
                         })
                 }}
             </ul>
-            <button class="tree-row leaf preview" type="button" on:click=preview>
+            <button
+                class="tree-row leaf preview"
+                type="button"
+                on:click=preview
+                disabled=move || state.running.get()
+            >
                 <span class="name">"Preview rows"</span>
             </button>
         </details>
