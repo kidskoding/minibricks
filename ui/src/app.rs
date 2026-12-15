@@ -67,6 +67,8 @@ pub struct State {
     /// Which of the result sets is on screen.
     pub shown: RwSignal<usize>,
     pub running: RwSignal<bool>,
+    /// On phones the table list folds away so the editor has room.
+    pub tables_open: RwSignal<bool>,
 }
 
 impl State {
@@ -81,6 +83,7 @@ impl State {
             output: RwSignal::new(Output::Empty),
             shown: RwSignal::new(0),
             running: RwSignal::new(false),
+            tables_open: RwSignal::new(false),
         }
     }
 
@@ -175,6 +178,7 @@ impl State {
             let _ = window().location().set_hash("query");
             self.view.set(View::Query);
         }
+        self.tables_open.set(false);
         let sql = format!("SELECT * FROM {table} LIMIT 100");
         self.set_query(sql.clone());
         self.run(sql);
@@ -242,9 +246,21 @@ fn Workspace() -> impl IntoView {
                         "Jobs"
                     </a>
                 </nav>
-                <section class="sidebar-tables" aria-labelledby="tables-title">
+                <section
+                    class="sidebar-tables"
+                    class:open=move || state.tables_open.get()
+                    aria-label="Tables"
+                >
                     <div class="sidebar-section">
-                        <h2 id="tables-title">"Tables"</h2>
+                        <h2>"Tables"</h2>
+                        <button
+                            class="tables-toggle"
+                            type="button"
+                            aria-expanded=move || state.tables_open.get().to_string()
+                            on:click=move |_| state.tables_open.update(|open| *open = !*open)
+                        >
+                            "Tables"
+                        </button>
                         <button
                             class="icon-button"
                             type="button"
