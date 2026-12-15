@@ -116,13 +116,15 @@ impl Engine {
 
     async fn lock(&self, table: &TableReference) -> Result<OwnedMutexGuard<()>> {
         let name = table.clone().resolve(DEFAULT_CATALOG, DEFAULT_SCHEMA);
-        let lock = self
-            .writers
-            .lock()
-            .map_err(|_| DataFusionError::Execution("the table locks are poisoned".into()))?
-            .entry(name.to_string())
-            .or_default()
-            .clone();
+        let lock = {
+            let mut writers = self
+                .writers
+                .lock()
+                .map_err(|_| DataFusionError::Execution("the table locks are poisoned".into()))?;
+            // Forget locks nobody holds or waits on, so dropped tables don't pile up.
+            writers.retain(|_, lock| Arc::strong_count(lock) > 1);
+            writers.entry(name.to_string()).or_default().clone()
+        };
         Ok(lock.lock_owned().await)
     }
 
