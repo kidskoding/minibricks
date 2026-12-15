@@ -18,13 +18,20 @@ use serde_json::{Map, Value};
 use tokio::net::TcpListener;
 
 use crate::engine::{Engine, Output};
+use crate::jobs::{self, Jobs};
 use crate::tokens::Tokens;
 
 /// The most rows one query sends back. The UI shows a sample, not a whole
 /// table, and this keeps a stray `SELECT *` from filling the server's memory.
 pub const MAX_ROWS: usize = 10_000;
 
-pub async fn serve(engine: Engine, tokens: Tokens, addr: SocketAddr) -> std::io::Result<()> {
+/// Serves the API and web UI, and runs scheduled jobs, until Ctrl-C.
+pub async fn serve(
+    engine: Engine,
+    tokens: Tokens,
+    jobs: Jobs,
+    addr: SocketAddr,
+) -> std::io::Result<()> {
     let listener = TcpListener::bind(addr).await?;
     eprintln!(
         "minibricks is listening on http://{}",
@@ -33,7 +40,9 @@ pub async fn serve(engine: Engine, tokens: Tokens, addr: SocketAddr) -> std::io:
     if tokens.is_empty().unwrap_or(false) {
         eprintln!("There are no API tokens yet. Make one with `minibricks token create <name>`.");
     }
-    axum::serve(listener, router(Arc::new(engine), Arc::new(tokens)))
+    let engine = Arc::new(engine);
+    tokio::spawn(jobs::schedule(engine.clone(), Arc::new(jobs)));
+    axum::serve(listener, router(engine, Arc::new(tokens)))
         .with_graceful_shutdown(async {
             tokio::signal::ctrl_c().await.ok();
         })

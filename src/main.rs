@@ -6,6 +6,7 @@ use clap::{Parser, Subcommand};
 use datafusion::arrow::util::pretty::pretty_format_batches_with_schema;
 use datafusion::common::{Result, plan_err};
 use minibricks::engine::Engine;
+use minibricks::jobs::{self, Jobs};
 use minibricks::tokens::Tokens;
 
 #[derive(Parser)]
@@ -39,6 +40,9 @@ enum Command {
     /// Manage the tokens that sign in to the HTTP API
     #[command(subcommand)]
     Token(TokenCommand),
+    /// Manage SQL jobs that run on a schedule while `minibricks serve` runs
+    #[command(subcommand)]
+    Job(JobCommand),
 }
 
 #[derive(Subcommand)]
@@ -52,6 +56,36 @@ enum TokenCommand {
     List,
     /// Delete a token so it stops working
     Revoke { name: String },
+}
+
+#[derive(Subcommand)]
+enum JobCommand {
+    /// Add a job
+    Create {
+        name: String,
+        /// When to run, as a five-field cron schedule in UTC. "0 2 * * *"
+        /// runs at 02:00 every day.
+        #[arg(long)]
+        schedule: String,
+        /// The SQL to run. Separate statements with semicolons.
+        sql: String,
+    },
+    /// List jobs
+    List,
+    /// Show a job's recent runs, newest first
+    Runs {
+        name: String,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+    },
+    /// Run a job now and wait for it to finish
+    Run { name: String },
+    /// Stop a job from running on its schedule
+    Pause { name: String },
+    /// Put a paused job back on its schedule
+    Resume { name: String },
+    /// Delete a job and its runs
+    Delete { name: String },
 }
 
 #[tokio::main]
@@ -77,9 +111,11 @@ async fn run(command: Command, warehouse: &Path) -> Result<()> {
         Command::Serve { addr } => {
             let engine = Engine::open(warehouse)?;
             let tokens = Tokens::open(warehouse)?;
-            Ok(minibricks::server::serve(engine, tokens, addr).await?)
+            let jobs = Jobs::open(warehouse)?;
+            Ok(minibricks::server::serve(engine, tokens, jobs, addr).await?)
         }
         Command::Token(command) => token(&Tokens::open(warehouse)?, command),
+        Command::Job(command) => job(warehouse, command).await,
     }
 }
 
@@ -117,6 +153,65 @@ fn token(tokens: &Tokens, command: TokenCommand) -> Result<()> {
         }
     }
     Ok(())
+}
+
+async fn job(warehouse: &Path, command: JobCommand) -> Result<()> {
+    let jobs = Jobs::open(warehouse)?;
+    match command {
+        JobCommand::Create {
+            name,
+            schedule,
+            sql,
+        } => jobs.create(&name, &schedule, &sql)?,
+        JobCommand::List => {
+            for job in jobs.list()? {
+                let state = if job.paused { "paused" } else { "active" };
+                println!("{}\t{}\t{state}", job.name, job.schedule);
+            }
+        }
+        JobCommand::Runs { name, limit } => {
+            if jobs.get(&name)?.is_none() {
+                return no_job(&name);
+            }
+            for run in jobs.runs(&name, limit)? {
+                let finished = match run.finished_at {
+                    Some(at) => format!("finished {at} UTC"),
+                    None => "not finished".into(),
+                };
+                let error = run.error.unwrap_or_default().replace('\n', " ");
+                println!(
+                    "{}\t{}\tstarted {} UTC\t{finished}\t{error}",
+                    run.id,
+                    run.status.as_str(),
+                    run.started_at
+                );
+            }
+        }
+        JobCommand::Run { name } => match jobs.get(&name)? {
+            Some(job) => jobs::run(&Engine::open(warehouse)?, &jobs, &job).await?,
+            None => return no_job(&name),
+        },
+        JobCommand::Pause { name } => {
+            if !jobs.set_paused(&name, true)? {
+                return no_job(&name);
+            }
+        }
+        JobCommand::Resume { name } => {
+            if !jobs.set_paused(&name, false)? {
+                return no_job(&name);
+            }
+        }
+        JobCommand::Delete { name } => {
+            if !jobs.delete(&name)? {
+                return no_job(&name);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn no_job(name: &str) -> Result<()> {
+    plan_err!("there's no job named '{name}'")
 }
 
 async fn sql(engine: &Engine, query: &str) -> Result<()> {

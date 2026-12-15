@@ -1,13 +1,14 @@
 //! API tokens for the server. Only a SHA-256 hash of each token is stored, so
 //! a copy of the database can't be used to sign in.
 
-use std::fs;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
 use datafusion::common::{DataFusionError, Result, plan_err};
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
+
+use crate::db::{self, check_label, db_err};
 
 const PREFIX: &str = "mbk_";
 
@@ -35,8 +36,7 @@ pub struct TokenInfo {
 impl Tokens {
     /// Opens the token list in the warehouse at `root`.
     pub fn open(root: &Path) -> Result<Self> {
-        fs::create_dir_all(root)?;
-        let db = Connection::open(root.join("minibricks.db")).map_err(db_err)?;
+        let db = db::open(root)?;
         db.execute_batch(MIGRATION).map_err(db_err)?;
         Ok(Self { db: Mutex::new(db) })
     }
@@ -44,7 +44,7 @@ impl Tokens {
     /// Makes a new token and returns it. This is the only time the token
     /// itself is available.
     pub fn create(&self, name: &str) -> Result<String> {
-        check_name(name)?;
+        check_label("token", name)?;
         let mut secret = [0u8; 32];
         getrandom::fill(&mut secret)
             .map_err(|e| DataFusionError::Execution(format!("couldn't make a token: {e}")))?;
@@ -135,24 +135,6 @@ impl Tokens {
 
 fn hash(token: &str) -> String {
     hex::encode(Sha256::digest(token.as_bytes()))
-}
-
-fn check_name(name: &str) -> Result<()> {
-    let valid = !name.is_empty()
-        && name.len() <= 64
-        && name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    if !valid {
-        return plan_err!(
-            "'{name}' isn't a valid token name. Use up to 64 letters, digits, dashes and underscores."
-        );
-    }
-    Ok(())
-}
-
-fn db_err(e: rusqlite::Error) -> DataFusionError {
-    DataFusionError::External(Box::new(e))
 }
 
 #[cfg(test)]

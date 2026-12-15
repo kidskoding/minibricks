@@ -18,6 +18,8 @@ use deltalake::protocol::SaveMode;
 use deltalake::{ensure_table_uri, open_table};
 use rusqlite::{Connection, OptionalExtension, params};
 
+use crate::db::{self, db_err};
+
 pub const DEFAULT_CATALOG: &str = "main";
 pub const DEFAULT_SCHEMA: &str = "default";
 
@@ -53,10 +55,8 @@ impl Store {
     /// schema the first time.
     pub fn open(root: impl Into<PathBuf>) -> Result<Self> {
         let root = root.into();
-        fs::create_dir_all(&root)?;
-        let db = Connection::open(root.join("minibricks.db")).map_err(db_err)?;
-        db.execute_batch("PRAGMA foreign_keys = ON;")
-            .and_then(|()| db.execute_batch(MIGRATION))
+        let db = db::open(&root)?;
+        db.execute_batch(MIGRATION)
             .and_then(|()| {
                 db.execute(
                     "INSERT OR IGNORE INTO catalogs (name) VALUES (?1)",
@@ -355,8 +355,4 @@ fn remove_dir_if_present(path: &Path) -> Result<()> {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
         _ => Ok(()),
     }
-}
-
-fn db_err(e: rusqlite::Error) -> DataFusionError {
-    DataFusionError::External(Box::new(e))
 }
