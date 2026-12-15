@@ -67,7 +67,7 @@ Each time it starts, it prints a link to the web UI with a token in it. That tok
 
 ```sh
 TOKEN=$(minibricks token create laptop)
-minibricks serve
+minibricks serve --addr 127.0.0.1:8080 --headless &
 curl -X POST localhost:8080/api/sql \
   -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' \
