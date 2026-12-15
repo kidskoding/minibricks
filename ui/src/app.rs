@@ -4,12 +4,30 @@ use leptos::task::spawn_local;
 use crate::api::{self, ResultSet};
 use crate::editor::Editor;
 use crate::icon::{Brand, Glyph, Icon};
+use crate::jobs::{Jobs, JobsPage};
 use crate::results::Results;
 use crate::sign_in::SignIn;
 use crate::storage;
 use crate::tree::{self, Tree, TreeData};
 
 const EXPIRED: &str = "Your token stopped working. Sign in again.";
+
+/// The page on screen, kept in the URL's hash so a reload or the back button
+/// keeps your place.
+#[derive(Clone, Copy, PartialEq)]
+pub enum View {
+    Query,
+    Jobs,
+}
+
+impl View {
+    fn current() -> Self {
+        match window().location().hash().as_deref() {
+            Ok("#jobs") => Self::Jobs,
+            _ => Self::Query,
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Session {
@@ -39,6 +57,7 @@ pub enum Output {
 #[derive(Clone, Copy)]
 pub struct State {
     pub session: RwSignal<Session>,
+    pub view: RwSignal<View>,
     /// Shown on the sign-in form.
     pub notice: RwSignal<Option<String>>,
     pub tree: RwSignal<TreeData>,
@@ -54,6 +73,7 @@ impl State {
     fn new() -> Self {
         Self {
             session: RwSignal::new(Session::Starting),
+            view: RwSignal::new(View::current()),
             notice: RwSignal::new(None),
             tree: RwSignal::new(TreeData::Loaded(Vec::new())),
             refreshing: RwSignal::new(false),
@@ -151,6 +171,10 @@ impl State {
 
     /// Fills the editor with a query for the first rows of a table, and runs it.
     pub fn preview(self, table: &str) {
+        if self.view.get_untracked() != View::Query {
+            let _ = window().location().set_hash("query");
+            self.view.set(View::Query);
+        }
         let sql = format!("SELECT * FROM {table} LIMIT 100");
         self.set_query(sql.clone());
         self.run(sql);
@@ -185,6 +209,10 @@ pub fn App() -> impl IntoView {
     let state = State::new();
     provide_context(state);
     state.start();
+    let listener = window_event_listener(leptos::ev::hashchange, move |_| {
+        state.view.set(View::current());
+    });
+    on_cleanup(move || listener.remove());
 
     move || match state.session.get() {
         Session::Starting => ().into_any(),
@@ -196,37 +224,57 @@ pub fn App() -> impl IntoView {
 #[component]
 fn Workspace() -> impl IntoView {
     let state = expect_context::<State>();
+    provide_context(Jobs::new(state));
+    let current = move |view: View| (state.view.get() == view).then_some("page");
     view! {
         <div class="app">
-            <aside class="sidebar" aria-label="Tables">
+            <div class="sidebar">
                 <header class="sidebar-header">
                     <Brand/>
                 </header>
-                <div class="sidebar-section">
-                    <h2>"Tables"</h2>
-                    <button
-                        class="icon-button"
-                        type="button"
-                        title="Refresh tables"
-                        aria-label="Refresh tables"
-                        aria-busy=move || state.refreshing.get().then_some("true")
-                        on:click=move |_| state.refresh()
-                    >
-                        <Icon glyph=Glyph::Refresh/>
-                    </button>
-                </div>
-                <Tree/>
+                <nav class="views" aria-label="Views">
+                    <a class="view-link" href="#query" aria-current=move || current(View::Query)>
+                        <Icon glyph=Glyph::Query/>
+                        "SQL editor"
+                    </a>
+                    <a class="view-link" href="#jobs" aria-current=move || current(View::Jobs)>
+                        <Icon glyph=Glyph::Clock/>
+                        "Jobs"
+                    </a>
+                </nav>
+                <section class="sidebar-tables" aria-labelledby="tables-title">
+                    <div class="sidebar-section">
+                        <h2 id="tables-title">"Tables"</h2>
+                        <button
+                            class="icon-button"
+                            type="button"
+                            title="Refresh tables"
+                            aria-label="Refresh tables"
+                            aria-busy=move || state.refreshing.get().then_some("true")
+                            on:click=move |_| state.refresh()
+                        >
+                            <Icon glyph=Glyph::Refresh/>
+                        </button>
+                    </div>
+                    <Tree/>
+                </section>
                 <footer class="sidebar-footer">
                     <button class="ghost-button" type="button" on:click=move |_| state.sign_out(None)>
                         <Icon glyph=Glyph::SignOut/>
                         "Sign out"
                     </button>
                 </footer>
-            </aside>
-            <main class="workspace">
-                <Editor/>
-                <Results/>
-            </main>
+            </div>
+            {move || match state.view.get() {
+                View::Query => view! {
+                    <main class="workspace">
+                        <Editor/>
+                        <Results/>
+                    </main>
+                }
+                .into_any(),
+                View::Jobs => view! { <JobsPage/> }.into_any(),
+            }}
         </div>
     }
 }
