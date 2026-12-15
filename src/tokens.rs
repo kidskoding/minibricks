@@ -2,9 +2,9 @@
 //! a copy of the database can't be used to sign in.
 
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
-use datafusion::common::{DataFusionError, Result, plan_err};
+use datafusion::common::{DataFusionError, Result, exec_err, plan_err};
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
@@ -24,6 +24,9 @@ const MIGRATION: &str = "
 #[derive(Debug)]
 pub struct Tokens {
     db: Mutex<Connection>,
+    /// The hash of the token in the link `minibricks serve` prints. It's never
+    /// stored, so it stops working when the server does.
+    session: OnceLock<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -38,18 +41,17 @@ impl Tokens {
     pub fn open(root: &Path) -> Result<Self> {
         let db = db::open(root)?;
         db.execute_batch(MIGRATION).map_err(db_err)?;
-        Ok(Self { db: Mutex::new(db) })
+        Ok(Self {
+            db: Mutex::new(db),
+            session: OnceLock::new(),
+        })
     }
 
     /// Makes a new token and returns it. This is the only time the token
     /// itself is available.
     pub fn create(&self, name: &str) -> Result<String> {
         check_label("token", name)?;
-        let mut secret = [0u8; 32];
-        getrandom::fill(&mut secret)
-            .map_err(|e| DataFusionError::Execution(format!("couldn't make a token: {e}")))?;
-        let token = format!("{PREFIX}{}", hex::encode(secret));
-
+        let token = generate()?;
         let inserted = self
             .db()?
             .execute(
@@ -59,6 +61,16 @@ impl Tokens {
             .map_err(db_err)?;
         if inserted == 0 {
             return plan_err!("a token named '{name}' already exists");
+        }
+        Ok(token)
+    }
+
+    /// Makes the token for this server's sign-in link. It works alongside the
+    /// stored tokens until the process exits, and can only be made once.
+    pub fn start_session(&self) -> Result<String> {
+        let token = generate()?;
+        if self.session.set(hash(&token)).is_err() {
+            return exec_err!("the session token was already made");
         }
         Ok(token)
     }
@@ -80,15 +92,6 @@ impl Tokens {
             .map_err(db_err)
     }
 
-    pub fn is_empty(&self) -> Result<bool> {
-        let any: Option<i64> = self
-            .db()?
-            .query_row("SELECT 1 FROM tokens LIMIT 1", [], |row| row.get(0))
-            .optional()
-            .map_err(db_err)?;
-        Ok(any.is_none())
-    }
-
     /// Deletes a token. Returns false if there was no token with that name.
     pub fn revoke(&self, name: &str) -> Result<bool> {
         let deleted = self
@@ -104,6 +107,9 @@ impl Tokens {
             return Ok(false);
         }
         let hash = hash(token);
+        if self.session.get() == Some(&hash) {
+            return Ok(true);
+        }
         let db = self.db()?;
         let found: Option<i64> = db
             .query_row("SELECT 1 FROM tokens WHERE hash = ?1", [&hash], |row| {
@@ -133,6 +139,13 @@ impl Tokens {
     }
 }
 
+fn generate() -> Result<String> {
+    let mut secret = [0u8; 32];
+    getrandom::fill(&mut secret)
+        .map_err(|e| DataFusionError::Execution(format!("couldn't make a token: {e}")))?;
+    Ok(format!("{PREFIX}{}", hex::encode(secret)))
+}
+
 fn hash(token: &str) -> String {
     hex::encode(Sha256::digest(token.as_bytes()))
 }
@@ -145,7 +158,7 @@ mod tests {
     fn a_new_token_works_until_it_is_revoked() {
         let dir = tempfile::tempdir().unwrap();
         let tokens = Tokens::open(dir.path()).unwrap();
-        assert!(tokens.is_empty().unwrap());
+        assert!(tokens.list().unwrap().is_empty());
 
         let token = tokens.create("laptop").unwrap();
         assert!(token.starts_with(PREFIX));
@@ -182,6 +195,20 @@ mod tests {
 
         assert_ne!(stored, token);
         assert_eq!(stored, hash(&token));
+    }
+
+    #[test]
+    fn the_session_token_works_but_is_not_stored() {
+        let dir = tempfile::tempdir().unwrap();
+        let tokens = Tokens::open(dir.path()).unwrap();
+
+        let token = tokens.start_session().unwrap();
+
+        assert!(token.starts_with(PREFIX));
+        assert!(tokens.verify(&token).unwrap());
+        assert!(tokens.list().unwrap().is_empty());
+        assert!(tokens.start_session().is_err());
+        assert!(!Tokens::open(dir.path()).unwrap().verify(&token).unwrap());
     }
 
     #[test]

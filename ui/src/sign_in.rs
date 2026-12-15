@@ -92,7 +92,8 @@ fn TokenSignIn() -> impl IntoView {
                     "Sign in"
                 </button>
                 <p class="hint">
-                    "Make a token on the server with " <code>"minibricks token create <name>"</code> "."
+                    "Open the link " <code>"minibricks serve"</code> " printed, or make a token with "
+                    <code>"minibricks token create <name>"</code> "."
                 </p>
             </form>
         </main>

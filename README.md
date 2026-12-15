@@ -10,11 +10,10 @@ Download the archive for your machine from the [releases page](https://github.co
 
 ```sh
 tar -xzf minibricks-*.tar.gz
-./minibricks token create me
 ./minibricks serve
 ```
 
-Open http://localhost:8080, sign in with the token it printed, and run a query. Your tables live in your user data directory, so they're still there the next time you start it.
+It prints a link. Open it and you're signed in, ready to run a query. Your tables live in your user data directory, so they're still there the next time you start it.
 
 macOS blocks binaries downloaded in a browser that aren't signed. If it refuses to open minibricks, run `xattr -d com.apple.quarantine minibricks` once.
 
@@ -64,7 +63,7 @@ Everything lives in the warehouse directory: a `minibricks.db` SQLite file with 
 
 `minibricks serve` runs the same SQL over HTTP. It listens on `127.0.0.1:8080` unless you pass `--addr`.
 
-Requests need an API token. Make one, then send it as a bearer token:
+Each time it starts, it prints a link to the web UI with a token in it. That token works until the server stops. For scripts and other machines, make an API token that lasts, then send it as a bearer token:
 
 ```sh
 TOKEN=$(minibricks token create laptop)
@@ -95,7 +94,7 @@ The server speaks plain HTTP. If it has to be reachable from other machines, put
 
 ### Web UI
 
-The server also hosts a small web UI at the same address, so `minibricks serve` and then http://localhost:8080 is all it takes. Sign in with an API token, browse catalogs, schemas and tables in the sidebar, and write SQL in the editor. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> (<kbd>⌘</kbd>+<kbd>Enter</kbd> on a Mac) runs the query, or just the part you've selected. When you run several statements, each one that returns rows gets its own tab.
+The server also hosts a small web UI at the same address. Open the link `minibricks serve` prints, or go to http://localhost:8080 and sign in with an API token. Browse catalogs, schemas and tables in the sidebar, and write SQL in the editor. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> (<kbd>⌘</kbd>+<kbd>Enter</kbd> on a Mac) runs the query, or just the part you've selected. When you run several statements, each one that returns rows gets its own tab.
 
 The Jobs page lists your scheduled jobs with when each runs next and how its last run went. From there you can create a job, run it now, pause it, delete it, or open its recent runs to see why one failed.
 
@@ -142,10 +141,10 @@ The image runs `minibricks serve` and keeps the warehouse in `/data`, so put a v
 
 ```sh
 docker run -d --name minibricks -p 8080:8080 -v minibricks:/data ghcr.io/kidskoding/minibricks
-docker exec minibricks minibricks token create laptop
+docker logs minibricks
 ```
 
-Then open http://localhost:8080 and sign in with that token. Every other command works through `docker exec` the same way, like `docker exec minibricks minibricks job list`.
+Open the link in the logs to sign in. It changes when the container restarts, so check the logs again after one, or make a token that lasts with `docker exec minibricks minibricks token create laptop`. Every other command works through `docker exec` the same way, like `docker exec minibricks minibricks job list`.
 
 The image is about 65 MB to download. It has no shell, just the binary and the C libraries it links, and it runs as a non-root user.
 
