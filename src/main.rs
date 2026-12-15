@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
+use datafusion::arrow::datatypes::Schema;
 use datafusion::common::{Result, SchemaReference, TableReference, not_impl_err, plan_err};
 use datafusion::dataframe::DataFrameWriteOptions;
 use datafusion::execution::SessionStateBuilder;
@@ -129,14 +130,23 @@ async fn create_table(
     } else {
         SaveMode::ErrorIfExists
     };
-    store
-        .create_table(catalog, schema, table, input.schema().as_arrow(), mode)
-        .await?;
-
     let has_rows = !matches!(
         input.as_ref(),
         LogicalPlan::EmptyRelation(empty) if !empty.produce_one_row
     );
+    let columns = input.schema().as_arrow();
+    if has_rows {
+        // Like Databricks, a table made from a query takes nulls in every
+        // column, even one the query filled with a literal.
+        store
+            .create_table(catalog, schema, table, &nullable(columns), mode)
+            .await?;
+    } else {
+        store
+            .create_table(catalog, schema, table, columns, mode)
+            .await?;
+    }
+
     if has_rows {
         DataFrame::new(ctx.state(), input.as_ref().clone())
             .write_table(&name.to_string(), DataFrameWriteOptions::new())
@@ -151,6 +161,16 @@ fn drop_table(store: &Store, drop: DropTable) -> Result<()> {
         return plan_err!("table '{name}' doesn't exist");
     }
     Ok(())
+}
+
+fn nullable(schema: &Schema) -> Schema {
+    Schema::new(
+        schema
+            .fields()
+            .iter()
+            .map(|field| field.as_ref().clone().with_nullable(true))
+            .collect::<Vec<_>>(),
+    )
 }
 
 fn create_catalog(store: &Store, create: CreateCatalog) -> Result<()> {

@@ -52,6 +52,34 @@ fn creates_a_table_from_a_query() {
 }
 
 #[test]
+fn a_table_made_from_a_query_takes_nulls() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let out = minibricks(
+        dir.path(),
+        "CREATE TABLE t AS SELECT 1 AS id, 'a' AS name;
+         INSERT INTO t VALUES (2, NULL);
+         SELECT * FROM t ORDER BY id",
+    );
+    assert_eq!(
+        rows(&out),
+        [
+            "| count |",
+            "| 1     |",
+            "| id | name |",
+            "| 1  | a    |",
+            "| 2  |      |"
+        ]
+    );
+
+    let out = minibricks(
+        dir.path(),
+        "CREATE TABLE strict (id BIGINT NOT NULL); INSERT INTO strict VALUES (NULL)",
+    );
+    assert!(!out.status.success());
+}
+
+#[test]
 fn create_respects_if_not_exists_and_or_replace() {
     let dir = tempfile::tempdir().unwrap();
     rows(&minibricks(dir.path(), "CREATE TABLE t AS SELECT 1 AS x"));
