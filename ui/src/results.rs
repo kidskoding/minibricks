@@ -5,6 +5,7 @@ use serde_json::Value;
 use crate::api::ResultSet;
 use crate::app::{Output, State};
 use crate::editor::is_mac;
+use crate::types;
 
 /// Formats a count like "1,204 rows".
 fn count(n: usize, word: &str) -> String {
@@ -22,15 +23,6 @@ fn count(n: usize, word: &str) -> String {
 
 fn seconds(seconds: f64) -> String {
     format!("{seconds:.2} s")
-}
-
-fn is_numeric(data_type: &str) -> bool {
-    let unsigned = data_type.strip_prefix('U').unwrap_or(data_type);
-    let sized = |prefix: &str, name: &str| {
-        name.strip_prefix(prefix)
-            .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
-    };
-    sized("Int", unsigned) || sized("Float", data_type) || data_type.starts_with("Decimal")
 }
 
 #[component]
@@ -142,7 +134,21 @@ fn grid(set: &ResultSet) -> impl IntoView + use<> {
     let numeric: Vec<bool> = set
         .columns
         .iter()
-        .map(|c| is_numeric(&c.data_type))
+        .map(|c| types::is_numeric(&c.data_type))
+        .collect();
+    let decimals: Vec<Option<usize>> = set
+        .columns
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            types::is_float(&c.data_type).then(|| {
+                let values = set.rows.iter().filter_map(|row| match row.get(i) {
+                    Some(Value::Number(n)) => Some(n.to_string()),
+                    _ => None,
+                });
+                types::decimals(values)
+            })
+        })
         .collect();
     let head = set
         .columns
@@ -151,8 +157,10 @@ fn grid(set: &ResultSet) -> impl IntoView + use<> {
         .map(|(column, &number)| {
             view! {
                 <th scope="col" class:number=number>
-                    {column.name.clone()}
-                    <span class="type">{column.data_type.clone()}</span>
+                    <span class="name">{column.name.clone()}</span>
+                    <span class="type" title=column.data_type.clone()>
+                        {types::sql_name(&column.data_type)}
+                    </span>
                 </th>
             }
         })
@@ -164,7 +172,8 @@ fn grid(set: &ResultSet) -> impl IntoView + use<> {
             let cells = row
                 .iter()
                 .zip(&numeric)
-                .map(|(value, &number)| cell(value, number))
+                .zip(&decimals)
+                .map(|((value, &number), &decimals)| cell(value, number, decimals))
                 .collect_view();
             view! { <tr>{cells}</tr> }
         })
@@ -180,10 +189,14 @@ fn grid(set: &ResultSet) -> impl IntoView + use<> {
     }
 }
 
-fn cell(value: &Value, number: bool) -> AnyView {
+fn cell(value: &Value, number: bool, decimals: Option<usize>) -> AnyView {
     let text = match value {
         Value::Null => return view! { <td class="null">"null"</td> }.into_any(),
         Value::String(text) => text.clone(),
+        Value::Number(n) => match decimals {
+            Some(decimals) => types::pad(&n.to_string(), decimals),
+            None => n.to_string(),
+        },
         value => value.to_string(),
     };
     let title = (text.chars().count() > 40).then(|| text.clone());

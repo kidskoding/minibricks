@@ -9,6 +9,7 @@ use web_sys::HtmlDetailsElement;
 use crate::api::{self, ResultSet};
 use crate::app::State;
 use crate::icon::{Glyph, Icon};
+use crate::types;
 
 pub const QUERY: &str = "
     SELECT catalog_name, schema_name FROM information_schema.schemata
@@ -263,7 +264,7 @@ fn TableNode(catalog: String, schema: String, table: String, opened: Opened) -> 
                                         view! {
                                             <li>
                                                 <span>{name.clone()}</span>
-                                                <span class="type" title=data_type.clone()>{data_type.clone()}</span>
+                                                <span class="type" title=data_type.clone()>{types::sql_name(data_type)}</span>
                                             </li>
                                         }
                                     })

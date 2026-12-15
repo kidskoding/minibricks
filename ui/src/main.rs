@@ -7,6 +7,7 @@ mod results;
 mod sign_in;
 mod storage;
 mod tree;
+mod types;
 
 fn main() {
     leptos::mount::mount_to_body(app::App);
