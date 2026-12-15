@@ -58,6 +58,10 @@ pub fn is_float(data_type: &str) -> bool {
     matches!(base(data_type), "Float16" | "Float32" | "Float64")
 }
 
+pub fn is_timestamp(data_type: &str) -> bool {
+    base(data_type) == "Timestamp"
+}
+
 /// The type's name without its parameters.
 fn base(data_type: &str) -> &str {
     data_type.split('(').next().unwrap_or(data_type).trim()
