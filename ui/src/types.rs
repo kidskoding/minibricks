@@ -68,7 +68,6 @@ fn base(data_type: &str) -> &str {
 }
 
 /// How many decimals a float column needs so its values line up, at most six.
-/// Values in exponent form keep their own.
 pub fn decimals(values: impl Iterator<Item = String>) -> usize {
     values
         .filter(|value| !value.contains(['e', 'E']))
@@ -78,14 +77,15 @@ pub fn decimals(values: impl Iterator<Item = String>) -> usize {
         .min(6)
 }
 
+/// Adds zeros up to `decimals`. Values that already have more, or are in
+/// exponent form, are left as they are so nothing gets rounded.
 pub fn pad(value: &str, decimals: usize) -> String {
-    if value.contains(['e', 'E']) {
+    let finite = value.parse::<f64>().is_ok_and(f64::is_finite);
+    let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
+    if !finite || value.contains(['e', 'E']) || fraction.len() >= decimals {
         return value.to_owned();
     }
-    match value.parse::<f64>() {
-        Ok(number) if number.is_finite() => format!("{number:.decimals$}"),
-        _ => value.to_owned(),
-    }
+    format!("{whole}.{fraction:0<decimals$}")
 }
 
 #[cfg(test)]
@@ -107,6 +107,8 @@ mod tests {
         let values = ["58.8", "198.44", "3.0", "1e-7"].map(String::from);
         assert_eq!(decimals(values.into_iter()), 2);
         assert_eq!(pad("58.8", 2), "58.80");
+        assert_eq!(pad("3", 2), "3.00");
         assert_eq!(pad("1e-7", 2), "1e-7");
+        assert_eq!(pad("1.23456789", 6), "1.23456789");
     }
 }
