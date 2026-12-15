@@ -4,8 +4,9 @@ use web_sys::HtmlTextAreaElement;
 
 use crate::app::State;
 use crate::icon::{Glyph, Icon};
+use crate::sql;
 
-pub fn is_mac() -> bool {
+fn is_mac() -> bool {
     let platform = window().navigator().platform().unwrap_or_default();
     ["Mac", "iPhone", "iPad"]
         .iter()
@@ -37,6 +38,16 @@ pub fn Editor() -> impl IntoView {
         }
     });
 
+    // The coloured copy under the textarea follows it as it scrolls.
+    let scroll = RwSignal::new((0, 0));
+    let lines = move || {
+        let count = state.query.with(|query| query.split('\n').count());
+        (1..=count)
+            .map(|n| n.to_string())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+
     let mac = is_mac();
     let run = move || {
         if let Some(editor) = editor.get_untracked() {
@@ -61,17 +72,42 @@ pub fn Editor() -> impl IntoView {
             <label for="query" class="visually-hidden">
                 "SQL"
             </label>
-            <textarea
-                id="query"
-                spellcheck="false"
-                autocapitalize="off"
-                autocomplete="off"
-                placeholder="SELECT * FROM 'trips.parquet'"
-                node_ref=editor
-                prop:value=move || state.query.get()
-                on:input=move |event| state.set_query(event_target_value(&event))
-                on:keydown=keydown
-            ></textarea>
+            <div class="code">
+                <pre
+                    class="lines"
+                    aria-hidden="true"
+                    style:transform=move || format!("translateY({}px)", -scroll.get().1)
+                >
+                    {lines}
+                </pre>
+                <div class="code-text">
+                    <pre
+                        aria-hidden="true"
+                        style:transform=move || {
+                            let (left, top) = scroll.get();
+                            format!("translate({}px, {}px)", -left, -top)
+                        }
+                        inner_html=move || state.query.with(|query| sql::highlight(query))
+                    ></pre>
+                    <textarea
+                        id="query"
+                        wrap="off"
+                        spellcheck="false"
+                        autocapitalize="off"
+                        autocomplete="off"
+                        placeholder="SELECT * FROM schema.table LIMIT 100"
+                        node_ref=editor
+                        prop:value=move || state.query.get()
+                        on:input=move |event| state.set_query(event_target_value(&event))
+                        on:keydown=keydown
+                        on:scroll=move |_| {
+                            if let Some(editor) = editor.get_untracked() {
+                                scroll.set((editor.scroll_left(), editor.scroll_top()));
+                            }
+                        }
+                    ></textarea>
+                </div>
+            </div>
             <div class="toolbar">
                 <button
                     class="button primary"

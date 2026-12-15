@@ -17,6 +17,9 @@
   --danger: oklch(48% 0.17 25);
   --danger-ground: oklch(96% 0.025 25);
   --ok: oklch(50% 0.12 150);
+  --literal: oklch(47% 0.09 235);
+  --faint: oklch(68% 0.01 60);
+  --selection: oklch(51% 0.15 38 / 0.18);
 
   --text-2xs: 0.6875rem;
   --text-xs: 0.75rem;
@@ -59,6 +62,9 @@
     --danger: oklch(75% 0.13 25);
     --danger-ground: oklch(24% 0.04 25);
     --ok: oklch(74% 0.13 150);
+    --literal: oklch(77% 0.08 235);
+    --faint: oklch(50% 0.01 60);
+    --selection: oklch(70% 0.14 42 / 0.25);
   }
 }
 
@@ -523,25 +529,86 @@ kbd {
   background: var(--raised);
 }
 
-.editor textarea {
-  display: block;
-  width: 100%;
+.code {
+  display: flex;
   height: 13rem;
   min-height: 5rem;
   max-height: 70vh;
-  padding: var(--space-4) var(--space-5);
-  border: 0;
-  background: transparent;
+  overflow: hidden;
+  resize: vertical;
   font-family: var(--mono);
   font-size: var(--text-sm);
   line-height: 1.6;
   tab-size: 2;
-  resize: vertical;
-  caret-color: var(--accent);
 }
 
-.editor textarea:focus-visible {
+.code pre,
+.code textarea {
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  font: inherit;
+  white-space: pre;
+}
+
+.code .lines {
+  flex: none;
+  min-width: 2ch;
+  box-sizing: content-box;
+  padding-right: 0;
+  color: var(--faint);
+  text-align: right;
+  user-select: none;
+}
+
+.code-text {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.code-text pre,
+.code-text textarea {
+  position: absolute;
+  inset: 0;
+}
+
+.code-text pre {
+  pointer-events: none;
+}
+
+.code-text textarea {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--accent);
+  resize: none;
+  overflow: auto;
+  overflow-wrap: normal;
+}
+
+.code-text textarea::selection {
+  background: var(--selection);
+}
+
+.code-text textarea:focus-visible {
   outline: none;
+}
+
+.code .keyword {
+  color: var(--accent);
+}
+
+.code .string,
+.code .number {
+  color: var(--literal);
+}
+
+.code .comment {
+  color: var(--muted);
+  font-style: italic;
 }
 
 .editor:focus-within {
@@ -1099,6 +1166,11 @@ td > .badge {
     display: none;
   }
 
+  .code pre,
+  .code textarea {
+    padding-inline: var(--space-4);
+  }
+
   /* The schedule is in the job's details, so the list keeps what fits. */
   .jobs-table th:nth-child(2),
   .jobs-table td:nth-child(2) {
@@ -1116,6 +1188,10 @@ td > .badge {
 
   .tree-row.preview {
     min-height: var(--row);
+  }
+
+  .shortcut {
+    display: none;
   }
 }
 
