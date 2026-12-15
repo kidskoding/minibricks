@@ -1,19 +1,22 @@
-mod warehouse;
+mod catalog;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
-use datafusion::catalog::SchemaProvider;
-use datafusion::common::{Result, TableReference, not_impl_err, plan_err};
+use datafusion::common::{Result, SchemaReference, TableReference, not_impl_err, plan_err};
 use datafusion::dataframe::DataFrameWriteOptions;
-use datafusion::logical_expr::{CreateMemoryTable, DdlStatement, DropTable, LogicalPlan};
+use datafusion::execution::SessionStateBuilder;
+use datafusion::logical_expr::{
+    CreateCatalog, CreateCatalogSchema, CreateMemoryTable, DdlStatement, DropCatalogSchema,
+    DropTable, LogicalPlan,
+};
 use datafusion::prelude::{DataFrame, SessionConfig, SessionContext};
 use datafusion::sql::parser::DFParser;
 use deltalake::protocol::SaveMode;
 
-use crate::warehouse::Warehouse;
+use crate::catalog::{Catalogs, DEFAULT_CATALOG, DEFAULT_SCHEMA, Store};
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -31,9 +34,10 @@ enum Command {
         /// SELECT * FROM 'trips.parquet'
         query: String,
 
-        /// The directory that holds your tables
-        #[arg(long, env = "MINIBRICKS_WAREHOUSE", default_value = "warehouse")]
-        warehouse: PathBuf,
+        /// The directory that holds your catalogs and tables [default: the
+        /// minibricks folder in your user data directory]
+        #[arg(long, env = "MINIBRICKS_WAREHOUSE")]
+        warehouse: Option<PathBuf>,
     },
 }
 
@@ -52,20 +56,36 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn sql(query: &str, warehouse: PathBuf) -> Result<()> {
-    let warehouse = Arc::new(Warehouse::new(warehouse));
-    let ctx = SessionContext::new_with_config(SessionConfig::new().with_information_schema(true));
-    ctx.catalog("datafusion")
-        .expect("the default catalog exists")
-        .register_schema("public", warehouse.clone())?;
-    let ctx = ctx.enable_url_table();
+async fn sql(query: &str, warehouse: Option<PathBuf>) -> Result<()> {
+    let warehouse = match warehouse.or_else(|| Some(dirs::data_dir()?.join("minibricks"))) {
+        Some(path) => path,
+        None => return plan_err!("couldn't find a data directory. Pass --warehouse."),
+    };
+    let store = Arc::new(Store::open(warehouse)?);
+    let config = SessionConfig::new()
+        .with_information_schema(true)
+        .with_create_default_catalog_and_schema(false)
+        .with_default_catalog_and_schema(DEFAULT_CATALOG, DEFAULT_SCHEMA);
+    let state = SessionStateBuilder::new()
+        .with_config(config)
+        .with_default_features()
+        .with_catalog_list(Arc::new(Catalogs(store.clone())))
+        .build();
+    let ctx = SessionContext::new_with_state(state).enable_url_table();
 
     for statement in DFParser::parse_sql(query)? {
         match ctx.state().statement_to_plan(statement).await? {
             LogicalPlan::Ddl(DdlStatement::CreateMemoryTable(create)) => {
-                create_table(&ctx, &warehouse, create).await?
+                create_table(&ctx, &store, create).await?
             }
-            LogicalPlan::Ddl(DdlStatement::DropTable(drop)) => drop_table(&warehouse, drop)?,
+            LogicalPlan::Ddl(DdlStatement::DropTable(drop)) => drop_table(&store, drop)?,
+            LogicalPlan::Ddl(DdlStatement::CreateCatalog(create)) => {
+                create_catalog(&store, create)?
+            }
+            LogicalPlan::Ddl(DdlStatement::CreateCatalogSchema(create)) => {
+                create_schema(&store, create)?
+            }
+            LogicalPlan::Ddl(DdlStatement::DropCatalogSchema(drop)) => drop_schema(&store, drop)?,
             plan => ctx.execute_logical_plan(plan).await?.show().await?,
         }
     }
@@ -74,7 +94,7 @@ async fn sql(query: &str, warehouse: PathBuf) -> Result<()> {
 
 async fn create_table(
     ctx: &SessionContext,
-    warehouse: &Warehouse,
+    store: &Store,
     create: CreateMemoryTable,
 ) -> Result<()> {
     let CreateMemoryTable {
@@ -93,9 +113,10 @@ async fn create_table(
     if !column_defaults.is_empty() {
         return not_impl_err!("column defaults aren't supported");
     }
-    let name = bare_name(&name)?;
+    let name = name.resolve(DEFAULT_CATALOG, DEFAULT_SCHEMA);
+    let (catalog, schema, table) = (&*name.catalog, &*name.schema, &*name.table);
 
-    if warehouse.table_exist(name) {
+    if store.table_exists(catalog, schema, table)? {
         if if_not_exists {
             return Ok(());
         }
@@ -108,8 +129,8 @@ async fn create_table(
     } else {
         SaveMode::ErrorIfExists
     };
-    warehouse
-        .create(name, input.schema().as_arrow(), mode)
+    store
+        .create_table(catalog, schema, table, input.schema().as_arrow(), mode)
         .await?;
 
     let has_rows = !matches!(
@@ -118,23 +139,57 @@ async fn create_table(
     );
     if has_rows {
         DataFrame::new(ctx.state(), input.as_ref().clone())
-            .write_table(name, DataFrameWriteOptions::new())
+            .write_table(&name.to_string(), DataFrameWriteOptions::new())
             .await?;
     }
     Ok(())
 }
 
-fn drop_table(warehouse: &Warehouse, drop: DropTable) -> Result<()> {
-    let name = bare_name(&drop.name)?;
-    if !warehouse.drop(name)? && !drop.if_exists {
+fn drop_table(store: &Store, drop: DropTable) -> Result<()> {
+    let name = drop.name.resolve(DEFAULT_CATALOG, DEFAULT_SCHEMA);
+    if !store.drop_table(&name.catalog, &name.schema, &name.table)? && !drop.if_exists {
         return plan_err!("table '{name}' doesn't exist");
     }
     Ok(())
 }
 
-fn bare_name(name: &TableReference) -> Result<&str> {
-    match name {
-        TableReference::Bare { table } => Ok(table),
-        _ => not_impl_err!("tables can't be qualified with a schema yet: {name}"),
+fn create_catalog(store: &Store, create: CreateCatalog) -> Result<()> {
+    if create.if_not_exists && store.catalog_exists(&create.catalog_name)? {
+        return Ok(());
     }
+    store.create_catalog(&create.catalog_name)
+}
+
+fn create_schema(store: &Store, create: CreateCatalogSchema) -> Result<()> {
+    let (catalog, schema) = match TableReference::from(create.schema_name.as_str()) {
+        TableReference::Bare { table } => (DEFAULT_CATALOG.into(), table),
+        TableReference::Partial { schema, table } => (schema, table),
+        TableReference::Full { .. } => {
+            return plan_err!(
+                "'{}' has too many parts for a schema name",
+                create.schema_name
+            );
+        }
+    };
+    if create.if_not_exists && store.schema_exists(&catalog, &schema)? {
+        return Ok(());
+    }
+    store.create_schema(&catalog, &schema)
+}
+
+fn drop_schema(store: &Store, drop: DropCatalogSchema) -> Result<()> {
+    let (catalog, schema) = match &drop.name {
+        SchemaReference::Bare { schema } => (DEFAULT_CATALOG, &**schema),
+        SchemaReference::Full { catalog, schema } => (&**catalog, &**schema),
+    };
+    if (catalog, schema) == (DEFAULT_CATALOG, DEFAULT_SCHEMA) {
+        return plan_err!("the default schema '{catalog}.{schema}' can't be dropped");
+    }
+    if !store.schema_exists(catalog, schema)? {
+        if drop.if_exists {
+            return Ok(());
+        }
+        return plan_err!("schema '{catalog}.{schema}' doesn't exist");
+    }
+    store.drop_schema(catalog, schema, drop.cascade)
 }

@@ -1,31 +1,6 @@
-use std::path::Path;
-use std::process::{Command, Output};
+mod common;
 
-fn minibricks(warehouse: &Path, query: &str) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_minibricks"))
-        .args(["sql", query, "--warehouse"])
-        .arg(warehouse)
-        .output()
-        .unwrap()
-}
-
-fn rows(out: &Output) -> Vec<String> {
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .filter(|l| l.starts_with("| "))
-        .map(String::from)
-        .collect()
-}
-
-fn error(out: &Output) -> String {
-    assert!(!out.status.success());
-    String::from_utf8_lossy(&out.stderr).into_owned()
-}
+use common::{error, minibricks, rows};
 
 #[test]
 fn keeps_tables_between_runs() {
@@ -37,7 +12,7 @@ fn keeps_tables_between_runs() {
          INSERT INTO trips VALUES ('chicago', 4), ('urbana', 2)",
     );
     assert_eq!(rows(&out), ["| count |", "| 2     |"]);
-    assert!(dir.path().join("trips/_delta_log").is_dir());
+    assert!(dir.path().join("main/default/trips/_delta_log").is_dir());
 
     let out = minibricks(dir.path(), "INSERT INTO trips VALUES ('chicago', 6)");
     rows(&out);
@@ -82,7 +57,7 @@ fn create_respects_if_not_exists_and_or_replace() {
     rows(&minibricks(dir.path(), "CREATE TABLE t AS SELECT 1 AS x"));
 
     let out = minibricks(dir.path(), "CREATE TABLE t (y INT)");
-    assert!(error(&out).contains("table 't' already exists"));
+    assert!(error(&out).contains("table 'main.default.t' already exists"));
 
     let out = minibricks(
         dir.path(),
@@ -103,10 +78,10 @@ fn drops_a_table_and_its_data() {
     rows(&minibricks(dir.path(), "CREATE TABLE t AS SELECT 1 AS x"));
 
     rows(&minibricks(dir.path(), "DROP TABLE t"));
-    assert!(!dir.path().join("t").exists());
+    assert!(!dir.path().join("main/default/t").exists());
 
     let out = minibricks(dir.path(), "DROP TABLE t");
-    assert!(error(&out).contains("table 't' doesn't exist"));
+    assert!(error(&out).contains("table 'main.default.t' doesn't exist"));
     rows(&minibricks(dir.path(), "DROP TABLE IF EXISTS t"));
 }
 
@@ -115,6 +90,6 @@ fn rejects_table_names_that_are_not_plain_identifiers() {
     let dir = tempfile::tempdir().unwrap();
 
     let out = minibricks(dir.path(), r#"CREATE TABLE "../outside" (x INT)"#);
-    assert!(error(&out).contains("isn't a valid table name"));
-    assert!(!dir.path().join("../outside").exists());
+    assert!(error(&out).contains("isn't a valid name"));
+    assert!(!dir.path().join("main/outside").exists());
 }
