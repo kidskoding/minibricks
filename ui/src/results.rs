@@ -2,6 +2,7 @@ use leptos::html::Div;
 use leptos::prelude::*;
 use serde_json::Value;
 
+use crate::alert::Alert;
 use crate::api::ResultSet;
 use crate::app::{Output, State};
 use crate::types;
@@ -99,13 +100,9 @@ pub fn Results() -> impl IntoView {
                 };
                 view! { <p class="empty">{format!("{done} Nothing to show.")}</p> }.into_any()
             }
-            Output::Failed(message) => view! {
-                <div class="error-panel" role="alert">
-                    <strong>"The query failed"</strong>
-                    <p>{message.clone()}</p>
-                </div>
+            Output::Failed(message) => {
+                view! { <Alert title="The query failed" message=message.clone()/> }.into_any()
             }
-            .into_any(),
             Output::Sets { sets, .. } => match sets.get(state.shown.get()) {
                 Some((_, set)) => grid(set).into_any(),
                 None => ().into_any(),

@@ -7,6 +7,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use wasm_bindgen::JsValue;
 
+use crate::alert::Alert;
 use crate::api::{self, Job, Run};
 use crate::app::{Session, State, View};
 use crate::cron;
@@ -363,9 +364,8 @@ fn JobList() -> impl IntoView {
         jobs.listing.with(|listing| match listing {
             Listing::Loading => view! { <p class="page-text muted">"Loading jobs…"</p> }.into_any(),
             Listing::Failed(message) => view! {
-                <div class="error-panel page-text" role="alert">
-                    <strong>"Couldn't load the jobs"</strong>
-                    <p>{message.clone()}</p>
+                <div class="page-text">
+                    <Alert title="Couldn't load the jobs" message=message.clone()/>
                 </div>
             }
             .into_any(),
@@ -666,12 +666,7 @@ fn Detail(job: Job) -> impl IntoView {
                 </h2>
                 {actions}
             </header>
-            {move || jobs.problem.get().map(|(what, message)| view! {
-                <div class="error-panel" role="alert">
-                    <strong>{what}</strong>
-                    <p>{message}</p>
-                </div>
-            })}
+            {move || jobs.problem.get().map(|(what, message)| view! { <Alert title=what message/> })}
             <dl class="facts">
                 <dt>"Schedule"</dt>
                 <dd>

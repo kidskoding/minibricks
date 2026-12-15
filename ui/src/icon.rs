@@ -15,6 +15,7 @@ pub enum Glyph {
     Plus,
     Pause,
     Trash,
+    Alert,
 }
 
 #[component]
@@ -53,6 +54,12 @@ pub fn Icon(glyph: Glyph) -> impl IntoView {
         Glyph::Pause => view! { <path d="M5.5 3.5v9M10.5 3.5v9"/> }.into_any(),
         Glyph::Trash => view! {
             <path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L12 4"/>
+        }
+        .into_any(),
+        Glyph::Alert => view! {
+            <circle cx="8" cy="8" r="6.5"/>
+            <path d="M8 4.75V8.5"/>
+            <circle class="solid" cx="8" cy="11.1" r=".85"/>
         }
         .into_any(),
     };
