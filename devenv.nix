@@ -27,5 +27,6 @@
       settings.denyWarnings = true;
     };
     alejandra.enable = true;
+    shellcheck.enable = true;
   };
 }

@@ -17,6 +17,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
+      - run: shellcheck install.sh demo/seed.sh
       - run: cargo clippy --all-targets --locked
       - run: cargo clippy -p minibricks-ui --target wasm32-unknown-unknown --locked
       - run: cargo test --locked
