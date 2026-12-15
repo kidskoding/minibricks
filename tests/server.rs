@@ -6,29 +6,50 @@ use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use minibricks::engine::Engine;
 use minibricks::server::{MAX_ROWS, router};
+use minibricks::tokens::Tokens;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-fn app(dir: &tempfile::TempDir) -> Router {
-    router(Arc::new(Engine::open(dir.path()).unwrap()))
+struct App {
+    router: Router,
+    tokens: Arc<Tokens>,
+    token: String,
 }
 
-async fn post_sql(app: &Router, query: &str) -> (StatusCode, Value) {
-    let request = Request::post("/api/sql")
-        .header(header::CONTENT_TYPE, "application/json")
+fn app(dir: &tempfile::TempDir) -> App {
+    let engine = Arc::new(Engine::open(dir.path()).unwrap());
+    let tokens = Arc::new(Tokens::open(dir.path()).unwrap());
+    let token = tokens.create("test").unwrap();
+    App {
+        router: router(engine, tokens.clone()),
+        tokens,
+        token,
+    }
+}
+
+async fn post_sql(app: &App, query: &str) -> (StatusCode, Value) {
+    post_sql_as(app, Some(&app.token), query).await
+}
+
+async fn post_sql_as(app: &App, token: Option<&str>, query: &str) -> (StatusCode, Value) {
+    let mut request = Request::post("/api/sql").header(header::CONTENT_TYPE, "application/json");
+    if let Some(token) = token {
+        request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    let request = request
         .body(Body::from(json!({ "query": query }).to_string()))
         .unwrap();
-    let response = app.clone().oneshot(request).await.unwrap();
+    let response = app.router.clone().oneshot(request).await.unwrap();
     let status = response.status();
     let body = response.into_body().collect().await.unwrap().to_bytes();
     (status, serde_json::from_slice(&body).unwrap())
 }
 
 #[tokio::test]
-async fn health_says_ok() {
+async fn health_says_ok_without_a_token() {
     let dir = tempfile::tempdir().unwrap();
     let request = Request::get("/api/health").body(Body::empty()).unwrap();
-    let response = app(&dir).oneshot(request).await.unwrap();
+    let response = app(&dir).router.oneshot(request).await.unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
 }
@@ -92,4 +113,21 @@ async fn bad_sql_is_a_bad_request() {
 
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(body["error"].as_str().unwrap().contains("SELEC"));
+}
+
+#[tokio::test]
+async fn sql_needs_a_valid_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = app(&dir);
+
+    let (status, body) = post_sql_as(&app, None, "SELECT 1").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(body["error"].as_str().unwrap().contains("Bearer"));
+
+    let (status, _) = post_sql_as(&app, Some("mbk_nope"), "SELECT 1").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    app.tokens.revoke("test").unwrap();
+    let (status, _) = post_sql(&app, "SELECT 1").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }

@@ -46,11 +46,15 @@ Everything lives in the warehouse directory: a `minibricks.db` SQLite file with 
 
 ### Server
 
-`minibricks serve` runs the same SQL over HTTP. It listens on `127.0.0.1:8080` unless you pass `--addr`:
+`minibricks serve` runs the same SQL over HTTP. It listens on `127.0.0.1:8080` unless you pass `--addr`.
+
+Requests need an API token. Make one, then send it as a bearer token:
 
 ```sh
+TOKEN=$(minibricks token create laptop)
 minibricks serve
 curl -X POST localhost:8080/api/sql \
+  -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' \
   -d '{"query": "SELECT city, count(*) AS trips FROM trips GROUP BY city ORDER BY city"}'
 ```
@@ -69,7 +73,9 @@ The response has one entry per statement, with the columns, the rows as arrays, 
 }
 ```
 
-There's no sign-in yet, so keep the server on localhost for now.
+The token is printed once. minibricks stores only a hash of it, so if you lose it, revoke it and make a new one. `minibricks token list` shows each token and when it was last used, and `minibricks token revoke laptop` turns one off. `/api/health` is the only route that works without a token.
+
+The server speaks plain HTTP. If it has to be reachable from other machines, put it behind a reverse proxy that handles TLS, so tokens aren't sent in the clear.
 
 ## Development
 
