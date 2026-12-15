@@ -9,13 +9,14 @@ Tools come from devenv (`devenv shell`). The Rust nightly is pinned in `rust-too
 ```sh
 cargo build
 cargo test --locked
+cargo test -p minibricks-ui --locked
 cargo clippy --all-targets --locked -- -D warnings
 cargo clippy -p minibricks-ui --target wasm32-unknown-unknown --locked -- -D warnings
 cargo fmt
 cargo run -- serve
 ```
 
-CI runs fmt, both clippy commands and tests with warnings as errors, so run them all before pushing.
+CI runs fmt, both clippy commands and both test commands with warnings as errors, so run them all before pushing.
 
 ## Layout
 
