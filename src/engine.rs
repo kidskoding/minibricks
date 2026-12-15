@@ -147,17 +147,17 @@ impl Engine {
         );
         let input = fit_delta(input.as_ref().clone())?;
         let columns = input.schema().as_arrow();
-        if has_rows {
+        let created = if has_rows {
             // Like Databricks, a table made from a query takes nulls in every
             // column, even one the query filled with a literal.
             self.store
                 .create_table(catalog, schema, table, &nullable(columns), mode)
-                .await?;
+                .await?
         } else {
             self.store
                 .create_table(catalog, schema, table, columns, mode)
-                .await?;
-        }
+                .await?
+        };
 
         if has_rows {
             let written = DataFrame::new(self.ctx.state(), input)
@@ -166,7 +166,7 @@ impl Engine {
             if let Err(e) = written {
                 return match self
                     .store
-                    .undo_create(catalog, schema, table, previous)
+                    .undo_create(catalog, schema, table, previous, created)
                     .await
                 {
                     Ok(()) => Err(e),

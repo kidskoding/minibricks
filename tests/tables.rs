@@ -3,6 +3,9 @@ mod common;
 use std::fs;
 
 use common::{error, minibricks, rows};
+use datafusion::arrow::datatypes::{DataType, Field, Schema};
+use deltalake::protocol::SaveMode;
+use minibricks::catalog::Store;
 
 #[test]
 fn keeps_tables_between_runs() {
@@ -159,6 +162,28 @@ fn a_failed_create_as_leaves_no_table_behind() {
     assert!(error(&out).contains("Divide by zero"));
     let out = minibricks(dir.path(), "SELECT * FROM t");
     assert_eq!(rows(&out), ["| x |", "| 1 |"]);
+}
+
+#[tokio::test]
+async fn taking_back_a_create_leaves_a_later_change_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    rows(&minibricks(dir.path(), "CREATE TABLE t AS SELECT 1 AS x"));
+    let store = Store::open(dir.path()).unwrap();
+    let previous = store.version("main", "default", "t").await.unwrap();
+    let columns = Schema::new(vec![Field::new("x", DataType::Int64, true)]);
+    let created = store
+        .create_table("main", "default", "t", &columns, SaveMode::Overwrite)
+        .await
+        .unwrap();
+
+    rows(&minibricks(dir.path(), "INSERT INTO t VALUES (5)"));
+    let undo = store
+        .undo_create("main", "default", "t", previous, created)
+        .await
+        .unwrap_err();
+    assert!(undo.to_string().contains("changed in the meantime"));
+    let out = minibricks(dir.path(), "SELECT * FROM t");
+    assert_eq!(rows(&out), ["| x |", "| 5 |"]);
 }
 
 #[test]
