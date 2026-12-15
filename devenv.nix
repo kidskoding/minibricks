@@ -5,8 +5,9 @@
   };
 
   packages = with pkgs; [
+    alejandra
+
     bacon
-    cargo-binstall
     cargo-cache
     cargo-chef
     cargo-flamegraph
@@ -16,16 +17,16 @@
     cargo-seek
     irust
     rusty-man
-    # trunk
+    trunk
     wasm-pack
   ];
 
   git-hooks.hooks = {
-    rustfmt.enable = true;
+    alejandra.enable = true; 
     clippy = {
       enable = true;
       settings.denyWarnings = true;
     };
-    alejandra.enable = true;
+    rustfmt.enable = true;
   };
 }
