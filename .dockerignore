@@ -1,0 +1,7 @@
+target
+demo
+.git
+.github
+.devenv*
+.direnv
+devenv.local.*
