@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use axum::extract::{Request, State};
+use axum::extract::{FromRef, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -18,8 +18,10 @@ use serde_json::{Map, Value};
 use tokio::net::TcpListener;
 
 use crate::engine::{Engine, Output};
-use crate::jobs::{self, Jobs};
+use crate::jobs::Jobs;
 use crate::tokens::Tokens;
+
+mod job_routes;
 
 /// The most rows one query sends back. The UI shows a sample, not a whole
 /// table, and this keeps a stray `SELECT *` from filling the server's memory.
@@ -41,8 +43,9 @@ pub async fn serve(
         eprintln!("There are no API tokens yet. Make one with `minibricks token create <name>`.");
     }
     let engine = Arc::new(engine);
-    tokio::spawn(jobs::schedule(engine.clone(), Arc::new(jobs)));
-    axum::serve(listener, router(engine, Arc::new(tokens)))
+    let jobs = Arc::new(jobs);
+    tokio::spawn(crate::jobs::schedule(engine.clone(), jobs.clone()));
+    axum::serve(listener, router(engine, Arc::new(tokens), jobs))
         .with_graceful_shutdown(async {
             tokio::signal::ctrl_c().await.ok();
         })
@@ -52,13 +55,32 @@ pub async fn serve(
 /// The API routes but `/api/health` need a token in an
 /// `Authorization: Bearer` header. The web UI's files don't, since the UI asks
 /// for the token itself.
-pub fn router(engine: Arc<Engine>, tokens: Arc<Tokens>) -> Router {
+pub fn router(engine: Arc<Engine>, tokens: Arc<Tokens>, jobs: Arc<Jobs>) -> Router {
     Router::new()
         .route("/api/sql", post(sql))
+        .merge(job_routes::routes())
         .route_layer(middleware::from_fn_with_state(tokens, require_token))
         .route("/api/health", get(|| async { "ok" }))
         .merge(crate::ui::routes())
-        .with_state(engine)
+        .with_state(AppState { engine, jobs })
+}
+
+#[derive(Clone)]
+struct AppState {
+    engine: Arc<Engine>,
+    jobs: Arc<Jobs>,
+}
+
+impl FromRef<AppState> for Arc<Engine> {
+    fn from_ref(state: &AppState) -> Self {
+        state.engine.clone()
+    }
+}
+
+impl FromRef<AppState> for Arc<Jobs> {
+    fn from_ref(state: &AppState) -> Self {
+        state.jobs.clone()
+    }
 }
 
 async fn require_token(
@@ -191,6 +213,20 @@ impl ApiError {
         Self {
             status: StatusCode::UNAUTHORIZED,
             message: message.to_owned(),
+        }
+    }
+
+    fn not_found(message: String) -> Self {
+        Self {
+            status: StatusCode::NOT_FOUND,
+            message,
+        }
+    }
+
+    fn conflict(message: String) -> Self {
+        Self {
+            status: StatusCode::CONFLICT,
+            message,
         }
     }
 }

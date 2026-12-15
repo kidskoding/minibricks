@@ -5,6 +5,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use minibricks::engine::Engine;
+use minibricks::jobs::Jobs;
 use minibricks::server::{MAX_ROWS, router};
 use minibricks::tokens::Tokens;
 use serde_json::{Value, json};
@@ -19,9 +20,10 @@ struct App {
 fn app(dir: &tempfile::TempDir) -> App {
     let engine = Arc::new(Engine::open(dir.path()).unwrap());
     let tokens = Arc::new(Tokens::open(dir.path()).unwrap());
+    let jobs = Arc::new(Jobs::open(dir.path()).unwrap());
     let token = tokens.create("test").unwrap();
     App {
-        router: router(engine, tokens.clone()),
+        router: router(engine, tokens.clone(), jobs),
         tokens,
         token,
     }
@@ -42,6 +44,25 @@ async fn post_sql_as(app: &App, token: Option<&str>, query: &str) -> (StatusCode
     let response = app.router.clone().oneshot(request).await.unwrap();
     let status = response.status();
     let body = response.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&body).unwrap())
+}
+
+/// Sends a signed request and returns the status and the JSON body, or null
+/// when there's no body.
+async fn call(app: &App, method: &str, path: &str, body: Option<Value>) -> (StatusCode, Value) {
+    let request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::AUTHORIZATION, format!("Bearer {}", app.token))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))
+        .unwrap();
+    let response = app.router.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    if body.is_empty() {
+        return (status, Value::Null);
+    }
     (status, serde_json::from_slice(&body).unwrap())
 }
 
@@ -169,4 +190,100 @@ async fn the_web_ui_loads_without_a_token() {
                 .starts_with("default-src 'self'")
         );
     }
+}
+
+#[tokio::test]
+async fn create_list_pause_and_delete_jobs() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = app(&dir);
+    let job = json!({ "name": "nightly", "schedule": "0 2 * * *", "sql": "SELECT 1" });
+
+    let (status, body) = call(&app, "POST", "/api/jobs", Some(job.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["paused"], false);
+    assert!(
+        body["next_run_at"]
+            .as_str()
+            .unwrap()
+            .ends_with("T02:00:00Z")
+    );
+    assert_eq!(body["last_run"], Value::Null);
+
+    let (status, _) = call(&app, "POST", "/api/jobs", Some(job)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    let (status, body) = call(&app, "GET", "/api/jobs", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["jobs"][0]["name"], "nightly");
+
+    let paused = json!({ "paused": true });
+    let (status, body) = call(&app, "PATCH", "/api/jobs/nightly", Some(paused)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["paused"], true);
+    assert_eq!(body["next_run_at"], Value::Null);
+
+    let (status, _) = call(&app, "DELETE", "/api/jobs/nightly", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, body) = call(&app, "GET", "/api/jobs/nightly", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"], "there's no job named 'nightly'");
+}
+
+#[tokio::test]
+async fn a_bad_job_is_a_bad_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = app(&dir);
+
+    let job = json!({ "name": "daily", "schedule": "daily", "sql": "SELECT 1" });
+    let (status, body) = call(&app, "POST", "/api/jobs", Some(job)).await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .contains("isn't a cron schedule")
+    );
+}
+
+#[tokio::test]
+async fn run_a_job_now() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = app(&dir);
+    post_sql(&app, "CREATE TABLE counts AS SELECT 1 AS n").await;
+    let job = json!({
+        "name": "count",
+        "schedule": "0 * * * *",
+        "sql": "INSERT INTO counts VALUES (2)"
+    });
+    call(&app, "POST", "/api/jobs", Some(job)).await;
+
+    let (status, body) = call(&app, "POST", "/api/jobs/count/runs", None).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let id = body["id"].clone();
+
+    let run = loop {
+        let (_, body) = call(&app, "GET", "/api/jobs/count/runs", None).await;
+        let run = body["runs"][0].clone();
+        if run["status"] != "running" {
+            break run;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    };
+    assert_eq!(run["id"], id);
+    assert_eq!(run["status"], "succeeded", "{run}");
+    assert!(run["finished_at"].as_str().unwrap().ends_with('Z'));
+    let (_, body) = post_sql(&app, "SELECT count(*) AS n FROM counts").await;
+    assert_eq!(body["results"][0]["rows"], json!([[2]]));
+}
+
+#[tokio::test]
+async fn jobs_need_a_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = app(&dir);
+
+    let request = Request::get("/api/jobs").body(Body::empty()).unwrap();
+    let response = app.router.oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
