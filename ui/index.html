@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>minibricks</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="i-logo" viewBox="0 0 24 24">
+      <rect x="2" y="4" width="9" height="7" rx="1.5"/>
+      <rect x="13" y="4" width="9" height="7" rx="1.5"/>
+      <rect x="7.5" y="13" width="9" height="7" rx="1.5"/>
+    </symbol>
+    <symbol id="i-catalog" viewBox="0 0 16 16">
+      <ellipse cx="8" cy="3.5" rx="5.5" ry="2"/>
+      <path d="M2.5 3.5v9c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2v-9M2.5 8c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2"/>
+    </symbol>
+    <symbol id="i-schema" viewBox="0 0 16 16">
+      <path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6.5a1 1 0 0 0-1-1H8L6.5 3h-4a1 1 0 0 0-1 1.5z"/>
+    </symbol>
+    <symbol id="i-table" viewBox="0 0 16 16">
+      <rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/>
+      <path d="M1.5 6.5h13M6 6.5v7"/>
+    </symbol>
+    <symbol id="i-play" viewBox="0 0 16 16">
+      <path d="M4.5 2.8v10.4a.6.6 0 0 0 .9.5l8.2-5.2a.6.6 0 0 0 0-1L5.4 2.3a.6.6 0 0 0-.9.5z"/>
+    </symbol>
+    <symbol id="i-refresh" viewBox="0 0 16 16">
+      <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3.5H10"/>
+    </symbol>
+    <symbol id="i-sign-out" viewBox="0 0 16 16">
+      <path d="M6 2.5H3.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1H6M10.5 11 13.5 8l-3-3M13.5 8H6"/>
+    </symbol>
+  </svg>
+
+  <main id="sign-in" class="sign-in" hidden>
+    <form id="sign-in-form" class="sign-in-card" novalidate>
+      <h1 class="brand"><svg class="logo"><use href="#i-logo"/></svg>minibricks</h1>
+      <label for="token">API token</label>
+      <input id="token" name="token" type="password" autocomplete="current-password" spellcheck="false" required>
+      <p id="sign-in-error" class="field-error" role="alert"></p>
+      <button class="button primary" type="submit">Sign in</button>
+      <p class="hint">Make a token on the server with <code>minibricks token create &lt;name&gt;</code>.</p>
+    </form>
+  </main>
+
+  <div id="app" class="app" hidden>
+    <nav class="sidebar" aria-label="Tables">
+      <header class="sidebar-header">
+        <span class="brand"><svg class="logo"><use href="#i-logo"/></svg>minibricks</span>
+      </header>
+      <div class="sidebar-section">
+        <h2>Tables</h2>
+        <button id="refresh" class="icon-button" type="button" title="Refresh tables" aria-label="Refresh tables">
+          <svg class="icon"><use href="#i-refresh"/></svg>
+        </button>
+      </div>
+      <div id="tree" class="tree"></div>
+      <footer class="sidebar-footer">
+        <button id="sign-out" class="ghost-button" type="button">
+          <svg class="icon"><use href="#i-sign-out"/></svg>Sign out
+        </button>
+      </footer>
+    </nav>
+
+    <main class="workspace">
+      <section class="editor" aria-label="SQL editor">
+        <label for="query" class="visually-hidden">SQL</label>
+        <textarea id="query" spellcheck="false" autocapitalize="off" autocomplete="off"
+          placeholder="SELECT * FROM 'trips.parquet'"></textarea>
+        <div class="toolbar">
+          <button id="run" class="button primary" type="button">
+            <svg class="icon"><use href="#i-play"/></svg>Run
+          </button>
+          <span class="shortcut"><kbd id="mod-key">Ctrl</kbd><kbd>Enter</kbd></span>
+          <span id="run-hint" class="toolbar-note">Select part of the query to run only that part.</span>
+        </div>
+      </section>
+
+      <section class="results" aria-label="Results">
+        <div id="result-tabs" class="tabs" aria-label="Statement results" hidden></div>
+        <div id="result-meta" class="result-meta" aria-live="polite"></div>
+        <div id="result-body" class="result-body">
+          <p class="empty">Run a query to see its results here.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

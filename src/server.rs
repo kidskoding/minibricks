@@ -40,13 +40,15 @@ pub async fn serve(engine: Engine, tokens: Tokens, addr: SocketAddr) -> std::io:
         .await
 }
 
-/// Every route but `/api/health` needs a token in an
-/// `Authorization: Bearer` header.
+/// The API routes but `/api/health` need a token in an
+/// `Authorization: Bearer` header. The web UI's files don't, since the UI asks
+/// for the token itself.
 pub fn router(engine: Arc<Engine>, tokens: Arc<Tokens>) -> Router {
     Router::new()
         .route("/api/sql", post(sql))
         .route_layer(middleware::from_fn_with_state(tokens, require_token))
         .route("/api/health", get(|| async { "ok" }))
+        .merge(crate::ui::routes())
         .with_state(engine)
 }
 

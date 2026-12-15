@@ -73,9 +73,15 @@ The response has one entry per statement, with the columns, the rows as arrays, 
 }
 ```
 
-The token is printed once. minibricks stores only a hash of it, so if you lose it, revoke it and make a new one. `minibricks token list` shows each token and when it was last used, and `minibricks token revoke laptop` turns one off. `/api/health` is the only route that works without a token.
+The token is printed once. minibricks stores only a hash of it, so if you lose it, revoke it and make a new one. `minibricks token list` shows each token and when it was last used, and `minibricks token revoke laptop` turns one off. `/api/health` is the only API route that works without a token.
 
 The server speaks plain HTTP. If it has to be reachable from other machines, put it behind a reverse proxy that handles TLS, so tokens aren't sent in the clear.
+
+### Web UI
+
+The server also hosts a small web UI at the same address, so `minibricks serve` and then http://localhost:8080 is all it takes. Sign in with an API token, browse catalogs, schemas and tables in the sidebar, and write SQL in the editor. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> (<kbd>⌘</kbd>+<kbd>Enter</kbd> on a Mac) runs the query, or just the part you've selected. When you run several statements, each one that returns rows gets its own tab.
+
+The UI is plain HTML, CSS and JavaScript compiled into the binary. There's no Node build and nothing else to deploy.
 
 ## Development
 
