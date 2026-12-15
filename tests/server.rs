@@ -93,3 +93,17 @@ async fn bad_sql_is_a_bad_request() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(body["error"].as_str().unwrap().contains("SELEC"));
 }
+
+#[tokio::test]
+async fn decimals_keep_their_digits() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let (status, body) = post_sql(
+        &app(&dir),
+        "SELECT CAST(12.5 AS DECIMAL(6, 2)) AS fare, CAST(NULL AS DECIMAL(38, 0)) AS big",
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["results"][0]["rows"], json!([["12.50", null]]));
+}
