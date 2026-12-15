@@ -1,0 +1,47 @@
+name: release
+
+# A version tag like v0.1.0 builds the binaries and attaches them to a draft
+# release with the same name. Publishing the release is left to a person.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: gh release create "$GITHUB_REF_NAME" --draft --generate-notes --verify-tag
+
+  binary:
+    needs: release
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: cargo build --release --locked
+      - name: Upload
+        env:
+          NAME: minibricks-${{ github.ref_name }}-${{ matrix.target }}
+        run: |
+          tar -czf "$NAME.tar.gz" -C target/release minibricks
+          shasum -a 256 "$NAME.tar.gz" > "$NAME.tar.gz.sha256"
+          gh release upload "$GITHUB_REF_NAME" "$NAME.tar.gz" "$NAME.tar.gz.sha256"

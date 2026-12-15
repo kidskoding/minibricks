@@ -2,7 +2,23 @@
 
 Databricks but lightweight, self-hosted, and free.
 
-minibricks is early. Right now it stores tables in Delta Lake format and runs SQL over them and over CSV, Parquet and JSON files. The goal for v1 is a single Rust binary that stores Delta Lake tables, runs SQL over them, runs scheduled jobs, and has a web UI, all on a laptop or a small server.
+minibricks is one Rust binary. It stores tables in Delta Lake format, runs SQL over them and over CSV, Parquet and JSON files, runs SQL jobs on a schedule, and serves a web UI. A laptop or a small server is enough to run it. It's early, so expect rough edges.
+
+## Quickstart
+
+Download the archive for your machine from the [releases page](https://github.com/kidskoding/minibricks/releases). There are builds for Linux on x86_64 and arm64, and for macOS on Apple silicon.
+
+```sh
+tar -xzf minibricks-*.tar.gz
+./minibricks token create me
+./minibricks serve
+```
+
+Open http://localhost:8080, sign in with the token it printed, and run a query. Your tables live in your user data directory, so they're still there the next time you start it.
+
+macOS blocks binaries downloaded in a browser that aren't signed. If it refuses to open minibricks, run `xattr -d com.apple.quarantine minibricks` once.
+
+You can also run it with [Docker](#docker), or build it yourself (see [Development](#development)).
 
 ## Usage
 
@@ -125,14 +141,15 @@ The last 100 runs of each job are kept. A job's statements run in order and it s
 The image runs `minibricks serve` and keeps the warehouse in `/data`, so put a volume there:
 
 ```sh
-docker build -t minibricks .
-docker run -d --name minibricks -p 8080:8080 -v minibricks:/data minibricks
+docker run -d --name minibricks -p 8080:8080 -v minibricks:/data ghcr.io/kidskoding/minibricks
 docker exec minibricks minibricks token create laptop
 ```
 
 Then open http://localhost:8080 and sign in with that token. Every other command works through `docker exec` the same way, like `docker exec minibricks minibricks job list`.
 
 The image is about 65 MB to download. It has no shell, just the binary and the C libraries it links, and it runs as a non-root user.
+
+The published image is for x86_64. To build it yourself, run `docker build -t minibricks .` and use `minibricks` in place of the image name.
 
 ## Development
 
