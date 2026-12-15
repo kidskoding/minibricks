@@ -238,11 +238,9 @@ async fn a_bad_job_is_a_bad_request() {
     let (status, body) = call(&app, "POST", "/api/jobs", Some(job)).await;
 
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert!(
-        body["error"]
-            .as_str()
-            .unwrap()
-            .contains("isn't a cron schedule")
+    assert_eq!(
+        body["error"],
+        "'daily' isn't a cron schedule. Use five fields: minute, hour, day of month, month and day of week."
     );
 }
 

@@ -7,6 +7,7 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
 use chrono::Utc;
+use datafusion::error::DataFusionError;
 use serde::{Deserialize, Serialize};
 
 use super::{ApiError, AppState};
@@ -110,7 +111,13 @@ async fn create(
             new.name
         )));
     }
-    jobs.create(&new.name, &new.schedule, &new.sql)?;
+    jobs.create(&new.name, &new.schedule, &new.sql)
+        .map_err(|e| match e {
+            // Our own messages about the name or schedule read better without
+            // DataFusion's "Error during planning" in front.
+            DataFusionError::Plan(message) => ApiError::bad_request(message),
+            e => e.into(),
+        })?;
     let job = find(&jobs, &new.name)?;
     Ok((StatusCode::CREATED, Json(job_body(&jobs, job)?)))
 }
