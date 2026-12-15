@@ -1,3 +1,4 @@
+mod alert;
 mod api;
 mod app;
 mod cron;

@@ -716,24 +716,35 @@ kbd {
   color: var(--muted);
 }
 
-.error-panel {
+.alert {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
   max-width: 48rem;
-  margin: var(--space-4) var(--space-5);
-  padding: var(--space-1) 0 var(--space-1) var(--space-4);
-  border-left: 2px solid var(--danger);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in oklch, var(--danger) 28%, transparent);
+  border-radius: var(--radius);
+  background: var(--danger-ground);
 }
 
-.error-panel strong {
-  display: block;
-  margin-bottom: var(--space-1);
+.alert > .icon {
+  margin-top: 0.15rem;
   color: var(--danger);
+}
+
+.alert strong {
+  display: block;
   font-weight: 600;
 }
 
-.error-panel p {
-  margin: 0;
+.alert p {
+  margin: var(--space-1) 0 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.result-body > .alert {
+  margin: var(--space-4) var(--space-5);
 }
 
 .grid {
@@ -1016,8 +1027,8 @@ td > .badge {
   gap: var(--space-3);
 }
 
-.job-detail .error-panel {
-  margin: var(--space-4) 0 0;
+.job-detail .alert {
+  margin-top: var(--space-4);
 }
 
 .facts {
