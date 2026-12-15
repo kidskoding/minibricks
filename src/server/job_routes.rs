@@ -105,19 +105,19 @@ async fn create(
     State(jobs): State<Arc<Jobs>>,
     Json(new): Json<NewJob>,
 ) -> Result<(StatusCode, Json<JobBody>), ApiError> {
-    if jobs.get(&new.name)?.is_some() {
-        return Err(ApiError::conflict(format!(
-            "a job named '{}' already exists",
-            new.name
-        )));
-    }
-    jobs.create(&new.name, &new.schedule, &new.sql)
-        .map_err(|e| match e {
+    if let Err(e) = jobs.create(&new.name, &new.schedule, &new.sql) {
+        // Checking for the name after the insert fails, not before, means two
+        // requests racing to create the same job still get a conflict.
+        return Err(match e {
+            DataFusionError::Plan(_) if jobs.get(&new.name)?.is_some() => {
+                ApiError::conflict(format!("a job named '{}' already exists", new.name))
+            }
             // Our own messages about the name or schedule read better without
             // DataFusion's "Error during planning" in front.
             DataFusionError::Plan(message) => ApiError::bad_request(message),
             e => e.into(),
-        })?;
+        });
+    }
     let job = find(&jobs, &new.name)?;
     Ok((StatusCode::CREATED, Json(job_body(&jobs, job)?)))
 }
