@@ -41,7 +41,8 @@ pub struct Jobs {
     /// A create, run, pause or delete is in flight.
     busy: RwSignal<bool>,
     /// Why the last action on the selected job failed.
-    problem: RwSignal<Option<String>>,
+    /// What failed, and the server's reason.
+    problem: RwSignal<Option<(&'static str, String)>>,
     /// The time relative times are measured from, moved on every load.
     now: RwSignal<f64>,
     reload: StoredValue<Option<TimeoutHandle>>,
@@ -204,15 +205,15 @@ impl Jobs {
         });
     }
 
-    fn report(self) -> impl FnOnce(String) {
-        move |message| self.problem.set(Some(message))
+    fn report(self, what: &'static str) -> impl FnOnce(String) {
+        move |message| self.problem.set(Some((what, message)))
     }
 
     fn run_now(self, name: String) {
         self.act(
             async move { api::start_run(&name).await },
             drop,
-            self.report(),
+            self.report("Couldn't start the run"),
         );
     }
 
@@ -220,7 +221,11 @@ impl Jobs {
         self.act(
             async move { api::pause_job(&name, paused).await },
             drop,
-            self.report(),
+            self.report(if paused {
+                "Couldn't pause the job"
+            } else {
+                "Couldn't resume the job"
+            }),
         );
     }
 
@@ -228,7 +233,7 @@ impl Jobs {
         self.act(
             async move { api::delete_job(&name).await },
             move |()| self.selected.set(None),
-            self.report(),
+            self.report("Couldn't delete the job"),
         );
     }
 }
@@ -350,7 +355,7 @@ fn JobList() -> impl IntoView {
             Listing::Failed(message) => view! {
                 <div class="error-panel page-text" role="alert">
                     <strong>"Couldn't load the jobs"</strong>
-                    <pre>{message.clone()}</pre>
+                    <p>{message.clone()}</p>
                 </div>
             }
             .into_any(),
@@ -651,10 +656,10 @@ fn Detail(job: Job) -> impl IntoView {
                 </h2>
                 {actions}
             </header>
-            {move || jobs.problem.get().map(|message| view! {
+            {move || jobs.problem.get().map(|(what, message)| view! {
                 <div class="error-panel" role="alert">
-                    <strong>"That didn't work"</strong>
-                    <pre>{message}</pre>
+                    <strong>{what}</strong>
+                    <p>{message}</p>
                 </div>
             })}
             <dl class="facts">

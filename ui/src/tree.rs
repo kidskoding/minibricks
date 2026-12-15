@@ -114,7 +114,10 @@ fn catalog_node(catalog: &Catalog, opened: Opened) -> impl IntoView + use<> {
         .iter()
         .map(|schema| {
             let tables = if schema.tables.is_empty() {
-                view! { <p class="note">"No tables"</p> }.into_any()
+                view! {
+                    <p class="note">"No tables yet. Make one with " <code>"CREATE TABLE"</code> "."</p>
+                }
+                .into_any()
             } else {
                 schema
                     .tables
