@@ -72,14 +72,13 @@ async fn asset(
         (X_CONTENT_TYPE_OPTIONS, "nosniff"),
     ];
     let unchanged = request
-        .get(IF_NONE_MATCH)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| {
-            value.split(',').map(str::trim).any(|t| {
-                // GET compares tags weakly, so a W/ prefix still matches.
-                t == "*" || t.strip_prefix("W/").unwrap_or(t) == tag
-            })
-        });
+        .get_all(IF_NONE_MATCH)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .map(str::trim)
+        // GET compares tags weakly, so a W/ prefix still matches.
+        .any(|t| t == "*" || t.strip_prefix("W/").unwrap_or(t) == tag);
     if unchanged {
         return (StatusCode::NOT_MODIFIED, headers).into_response();
     }

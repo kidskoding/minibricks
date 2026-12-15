@@ -241,6 +241,14 @@ async fn the_browser_checks_the_web_ui_is_current() {
         assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
     }
 
+    let request = Request::get("/ui_bg.wasm")
+        .header(header::IF_NONE_MATCH, "\"from-an-older-build\"")
+        .header(header::IF_NONE_MATCH, &tag)
+        .body(Body::empty())
+        .unwrap();
+    let response = app.router.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
+
     let response = get("/app.css", Some("\"from-an-older-build\""))
         .await
         .unwrap();
