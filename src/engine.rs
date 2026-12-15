@@ -1,6 +1,6 @@
-use std::collections::HashMap;
+use std::fs::File;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use datafusion::arrow::datatypes::{DataType, Schema, SchemaRef, TimeUnit};
 use datafusion::arrow::record_batch::RecordBatch;
@@ -14,10 +14,11 @@ use datafusion::logical_expr::{
     DropTable, Expr, LogicalPlan, LogicalPlanBuilder, cast,
 };
 use datafusion::prelude::{DataFrame, SessionConfig, SessionContext};
-use datafusion::sql::parser::DFParser;
+use datafusion::sql::parser::{DFParser, Statement};
+use datafusion::sql::sqlparser::ast::Statement as SqlStatement;
 use deltalake::protocol::SaveMode;
 use futures::TryStreamExt;
-use tokio::sync::OwnedMutexGuard;
+use tokio::sync::{Mutex, MutexGuard};
 
 use crate::catalog::{Catalogs, DEFAULT_CATALOG, DEFAULT_SCHEMA, Store};
 
@@ -25,10 +26,13 @@ use crate::catalog::{Catalogs, DEFAULT_CATALOG, DEFAULT_SCHEMA, Store};
 pub struct Engine {
     store: Arc<Store>,
     ctx: SessionContext,
-    /// One lock per table, held by each statement that writes to it, so a
-    /// failed CREATE TABLE AS can take itself back without undoing another
-    /// request's write.
-    writers: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// Held by every statement that changes the warehouse, so a failed CREATE
+    /// TABLE AS can take itself back without undoing another write, even one
+    /// from another process.
+    lock_file: PathBuf,
+    /// Queues this process's writers for the lock file without tying up a
+    /// thread each.
+    writers: Mutex<()>,
 }
 
 /// What one statement returned. Statements that change the catalog return
@@ -42,6 +46,8 @@ pub struct Output {
 
 impl Engine {
     pub fn open(warehouse: impl Into<PathBuf>) -> Result<Self> {
+        let warehouse = warehouse.into();
+        let lock_file = warehouse.join("minibricks.lock");
         let store = Arc::new(Store::open(warehouse)?);
         let config = SessionConfig::new()
             .with_information_schema(true)
@@ -56,6 +62,7 @@ impl Engine {
         Ok(Self {
             store,
             ctx,
+            lock_file,
             writers: Mutex::default(),
         })
     }
@@ -65,27 +72,14 @@ impl Engine {
     pub async fn run(&self, sql: &str, max_rows: Option<usize>) -> Result<Vec<Option<Output>>> {
         let mut outputs = Vec::new();
         for statement in DFParser::parse_sql(sql)? {
-            let mut plan = self
-                .ctx
-                .state()
-                .statement_to_plan(statement.clone())
-                .await?;
-            let written = match &plan {
-                LogicalPlan::Ddl(DdlStatement::CreateMemoryTable(create)) => Some(&create.name),
-                LogicalPlan::Ddl(DdlStatement::DropTable(drop)) => Some(&drop.name),
-                LogicalPlan::Dml(dml) => Some(&dml.table_name),
-                _ => None,
+            // A write plans under the lock, so it starts from the warehouse as
+            // the last writer left it.
+            let _writing = if writes(&statement) {
+                Some(self.lock().await?)
+            } else {
+                None
             };
-            let _writing = match written {
-                Some(table) => {
-                    let lock = self.lock(table).await?;
-                    // Plan again under the lock, so the write starts from the
-                    // table as the last writer left it.
-                    plan = self.ctx.state().statement_to_plan(statement).await?;
-                    Some(lock)
-                }
-                None => None,
-            };
+            let plan = self.ctx.state().statement_to_plan(statement).await?;
             let output = match plan {
                 LogicalPlan::Ddl(DdlStatement::CreateMemoryTable(create)) => {
                     self.create_table(create).await?;
@@ -114,18 +108,24 @@ impl Engine {
         Ok(outputs)
     }
 
-    async fn lock(&self, table: &TableReference) -> Result<OwnedMutexGuard<()>> {
-        let name = table.clone().resolve(DEFAULT_CATALOG, DEFAULT_SCHEMA);
-        let lock = {
-            let mut writers = self
-                .writers
-                .lock()
-                .map_err(|_| DataFusionError::Execution("the table locks are poisoned".into()))?;
-            // Forget locks nobody holds or waits on, so dropped tables don't pile up.
-            writers.retain(|_, lock| Arc::strong_count(lock) > 1);
-            writers.entry(name.to_string()).or_default().clone()
-        };
-        Ok(lock.lock_owned().await)
+    /// Waits for this process's earlier writers, then for any other process's.
+    /// The OS lets go of the lock when the file closes, even if the holder
+    /// crashes.
+    async fn lock(&self) -> Result<(MutexGuard<'_, ()>, File)> {
+        let queued = self.writers.lock().await;
+        let path = self.lock_file.clone();
+        let file = tokio::task::spawn_blocking(move || {
+            let file = File::options()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(path)?;
+            file.lock()?;
+            Ok::<_, std::io::Error>(file)
+        })
+        .await
+        .map_err(|e| DataFusionError::External(Box::new(e)))??;
+        Ok((queued, file))
     }
 
     async fn query(&self, plan: LogicalPlan, max_rows: Option<usize>) -> Result<Output> {
@@ -272,6 +272,25 @@ impl Engine {
             return plan_err!("schema '{catalog}.{schema}' doesn't exist");
         }
         self.store.drop_schema(catalog, schema, drop.cascade)
+    }
+}
+
+fn writes(statement: &Statement) -> bool {
+    match statement {
+        Statement::Statement(statement) => matches!(
+            **statement,
+            SqlStatement::Insert(_)
+                | SqlStatement::Update(_)
+                | SqlStatement::Delete(_)
+                | SqlStatement::Merge(_)
+                | SqlStatement::Truncate(_)
+                | SqlStatement::CreateTable(_)
+                | SqlStatement::CreateSchema { .. }
+                | SqlStatement::CreateDatabase { .. }
+                | SqlStatement::Drop { .. }
+        ),
+        Statement::Explain(explain) => explain.options.analyze && writes(&explain.statement),
+        _ => false,
     }
 }
 
