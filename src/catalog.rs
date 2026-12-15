@@ -11,11 +11,11 @@ use datafusion::arrow::datatypes::Schema;
 use datafusion::catalog::{CatalogProvider, CatalogProviderList, SchemaProvider, TableProvider};
 use datafusion::common::{DataFusionError, Result, exec_err, plan_err};
 use datafusion::datasource::TableType;
-use deltalake::kernel::StructType;
 use deltalake::kernel::engine::arrow_conversion::TryIntoKernel;
+use deltalake::kernel::{StructType, Version};
 use deltalake::operations::create::CreateBuilder;
 use deltalake::protocol::SaveMode;
-use deltalake::{ensure_table_uri, open_table};
+use deltalake::{DeltaTable, ensure_table_uri, open_table};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::db::{self, db_err};
@@ -159,9 +159,9 @@ impl Store {
         Ok(())
     }
 
-    /// Creates the Delta table and records it. With `SaveMode::Overwrite` an
-    /// existing table gets the new schema and loses its rows, but keeps its
-    /// history.
+    /// Creates the Delta table, records it and returns the version it made.
+    /// With `SaveMode::Overwrite` an existing table gets the new schema and
+    /// loses its rows, but keeps its history.
     pub async fn create_table(
         &self,
         catalog: &str,
@@ -169,7 +169,7 @@ impl Store {
         table: &str,
         columns: &Schema,
         mode: SaveMode,
-    ) -> Result<()> {
+    ) -> Result<Option<Version>> {
         check_name(table)?;
         if !self.schema_exists(catalog, schema)? {
             return plan_err!("schema '{catalog}.{schema}' doesn't exist");
@@ -177,7 +177,7 @@ impl Store {
         let columns: StructType = columns
             .try_into_kernel()
             .map_err(|e| DataFusionError::External(Box::new(e)))?;
-        CreateBuilder::new()
+        let created = CreateBuilder::new()
             .with_location(self.location(catalog, schema, table)?)
             .with_table_name(format!("{catalog}.{schema}.{table}"))
             .with_columns(columns.fields().cloned())
@@ -189,6 +189,37 @@ impl Store {
                 [catalog, schema, table],
             )
             .map_err(db_err)?;
+        Ok(created.version())
+    }
+
+    /// Takes back a `create_table` whose rows failed to write, given the
+    /// version it `created`. A new table is dropped, and a replaced one goes
+    /// back to the version just before. If anyone has changed the table since,
+    /// it's left alone so their change isn't lost.
+    pub async fn undo_create(
+        &self,
+        catalog: &str,
+        schema: &str,
+        table: &str,
+        created: Option<Version>,
+    ) -> Result<()> {
+        let current = self.delta_table(catalog, schema, table).await?;
+        if current.version() != created {
+            return exec_err!(
+                "'{catalog}.{schema}.{table}' changed in the meantime, so it was left as is"
+            );
+        }
+        match created {
+            Some(0) | None => {
+                self.drop_table(catalog, schema, table)?;
+            }
+            Some(version) => {
+                current
+                    .restore()
+                    .with_version_to_restore(version - 1)
+                    .await?;
+            }
+        }
         Ok(())
     }
 
@@ -218,8 +249,12 @@ impl Store {
         if !self.table_exists(catalog, schema, table)? {
             return Ok(None);
         }
-        let table = open_table(ensure_table_uri(self.location(catalog, schema, table)?)?).await?;
+        let table = self.delta_table(catalog, schema, table).await?;
         Ok(Some(table.table_provider().await?))
+    }
+
+    async fn delta_table(&self, catalog: &str, schema: &str, table: &str) -> Result<DeltaTable> {
+        Ok(open_table(ensure_table_uri(self.location(catalog, schema, table)?)?).await?)
     }
 
     fn location(&self, catalog: &str, schema: &str, table: &str) -> Result<String> {
