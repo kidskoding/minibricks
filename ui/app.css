@@ -529,13 +529,11 @@ kbd {
   background: var(--raised);
 }
 
+/* Grows with the query, from 4 lines to 16, with a spare line at the end. */
 .code {
   display: flex;
-  height: 13rem;
-  min-height: 5rem;
-  max-height: 70vh;
+  height: min(calc(clamp(4, var(--lines) + 1, 16) * 1.6em + 2 * var(--space-4)), 50vh);
   overflow: hidden;
-  resize: vertical;
   font-family: var(--mono);
   font-size: var(--text-sm);
   line-height: 1.6;

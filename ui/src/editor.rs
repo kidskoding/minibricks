@@ -40,9 +40,9 @@ pub fn Editor() -> impl IntoView {
 
     // The coloured copy under the textarea follows it as it scrolls.
     let scroll = RwSignal::new((0, 0));
+    let count = Memo::new(move |_| state.query.with(|query| query.split('\n').count()));
     let lines = move || {
-        let count = state.query.with(|query| query.split('\n').count());
-        (1..=count)
+        (1..=count.get())
             .map(|n| n.to_string())
             .collect::<Vec<_>>()
             .join("\n")
@@ -72,7 +72,7 @@ pub fn Editor() -> impl IntoView {
             <label for="query" class="visually-hidden">
                 "SQL"
             </label>
-            <div class="code">
+            <div class="code" style=("--lines", move || count.get().to_string())>
                 <pre
                     class="lines"
                     aria-hidden="true"
