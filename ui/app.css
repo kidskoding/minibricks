@@ -597,16 +597,20 @@ kbd {
   outline: none;
 }
 
-.code .keyword {
+.code .keyword,
+.sql .keyword {
   color: var(--accent);
 }
 
 .code .string,
-.code .number {
+.code .number,
+.sql .string,
+.sql .number {
   color: var(--literal);
 }
 
-.code .comment {
+.code .comment,
+.sql .comment {
   color: var(--muted);
   font-style: italic;
 }
@@ -714,6 +718,55 @@ kbd {
 .result-body > .empty {
   margin: 2.5rem var(--space-5);
   color: var(--muted);
+}
+
+.empty p {
+  margin: 0;
+}
+
+.examples {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 40rem;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.example {
+  display: grid;
+  gap: 0.125rem;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 150ms var(--ease),
+    background-color 150ms var(--ease);
+}
+
+.example:hover {
+  border-color: var(--line-strong);
+}
+
+.example:active {
+  background: var(--hover);
+}
+
+.example-title {
+  font-weight: 500;
+}
+
+.example .sql {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .alert {

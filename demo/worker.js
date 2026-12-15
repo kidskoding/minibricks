@@ -27,10 +27,8 @@ export default {
       }
       return refuse(
         400,
-        "This demo runs on recorded sample data, so it can only answer the queries the UI " +
-          "makes on its own and these examples:\n\n" +
-          fixtures.examples.join(";\n\n") +
-          "\n\nRun minibricks yourself to query anything.",
+        "It can only answer table previews and its sample queries, from recorded data. " +
+          "Run minibricks yourself to query anything.",
       );
     }
 
